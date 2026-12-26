@@ -1,88 +1,98 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-    Play,
-    ShieldCheck,
     Building2,
     GraduationCap,
     Home,
     Store,
-    Bot,
-    ChevronRight,
-    Sparkles,
     Scale,
-    AlertTriangle,
-    CheckCircle2,
+    ShieldCheck,
+    X,
+    Check,
 } from 'lucide-react';
 
 const DIALOGS = [
     {
-        speaker: 'MAHASISWA KOS',
-        text: 'Pajak naik 2% kelihatannya kecil di atas kertas—tapi harga makan, kopi, dan uang kos langsung ikut melonjak.',
+        speaker: 'ANAK KOS',
+        text: 'PPN naik 2% kedengarannya kecil. Tapi nasi warteg, kopi, sama uang kos ikut naik semua.',
     },
     {
         speaker: 'DEWAN PENASIHAT AI',
-        text: 'Saya sudah mensimulasikan 3 skenario pajak. Keputusan akhir tetap di tangan Anda sebelum kebijakan disahkan.',
+        text: 'Saya sudah hitung tiga skenario pajak. Kebijakan tidak berlaku sebelum Anda setujui.',
     },
 ];
 
 const QUEST_STEPS = [
     {
         step: '01',
-        tag: 'TARGET',
-        title: 'Beri Instruksi Kebijakan',
-        desc: 'Tentukan tujuan pemerintah tingkat tinggi, misalnya menaikkan kas kota 10% tanpa memicu demo mahasiswa.',
+        tag: 'Target',
+        title: 'Kasih instruksi',
+        desc: 'Tulis tujuanmu sebagai pemerintah. Misalnya: tambal defisit kas 10% tanpa bikin mahasiswa demo.',
     },
     {
         step: '02',
-        tag: 'REASONING & TOOLS',
-        title: 'Agen AI Simulasikan Dampak',
-        desc: 'Agen memecah tugas, memanggil mesin ekonomi deterministik, dan menghitung efek domino ke harga kos & makan.',
+        tag: 'Tool call',
+        title: 'AI menghitung',
+        desc: 'Agen memecah tugas, memanggil mesin ekonomi, lalu menghitung efeknya ke uang kos dan harga makan.',
     },
     {
         step: '03',
-        tag: 'HUMAN-IN-THE-LOOP',
-        title: 'Review & Gerbang Persetujuan',
-        desc: 'Backend menahan kebijakan berisiko. Anda wajib klik Approve, Revisi, atau Tolak sebelum perubahan berlaku.',
+        tag: 'Approval',
+        title: 'Kamu memutuskan',
+        desc: 'Backend menahan kebijakan sampai kamu klik Approve atau Tolak. Tanpa persetujuan, tidak ada yang berubah.',
     },
     {
         step: '04',
-        tag: 'EXPERIENCE',
-        title: 'Lihat Reaksi Kota',
-        desc: 'Grid isometrik kota langsung bereaksi—apakah kas kota surplus, UMKM tumbuh, atau mahasiswa turun ke jalan?',
+        tag: 'Dampak',
+        title: 'Kota bereaksi',
+        desc: 'Kas kota bisa surplus, warung bisa ramai, atau mahasiswa turun ke jalan. Lihat langsung di peta.',
     },
 ];
 
 const LOCATIONS = [
     {
         name: 'Balai Kota',
-        role: 'Pusat Kebijakan & Kas',
-        desc: 'Tempat pemerintah mengatur PPN, pajak properti, dan alokasi subsidi publik.',
+        role: 'PPN · pajak kos · subsidi',
+        desc: 'Tempat pemerintah mengatur tarif pajak dan membagi subsidi dari kas kota.',
         icon: Building2,
         badge: 'Zona Pemerintah',
     },
     {
         name: 'Kampus Utama',
-        role: 'Barometer Kepuasan',
-        desc: 'Indikator kesejahteraan mahasiswa. Jika biaya hidup mencekik, titik aksi protes dimulai dari sini.',
+        role: 'Kepuasan mahasiswa',
+        desc: 'Kalau biaya hidup kelewat mahal, demo dimulai dari sini.',
         icon: GraduationCap,
         badge: 'Zona Akademik',
     },
     {
         name: 'Kawasan Kosan',
-        role: 'Beban Biaya Tetap',
-        desc: 'Pajak properti yang terlalu tinggi langsung memukul tarif sewa bulanan mahasiswa perantau.',
+        role: 'Uang kos bulanan',
+        desc: 'Pajak properti naik, pemilik kos ikut naikkan sewa. Anak rantau yang paling kena.',
         icon: Home,
         badge: 'Zona Hunian',
     },
     {
         name: 'Warung & UMKM',
-        role: 'Denyut Ekonomi Digital',
-        desc: 'Menentukan harga makanan harian dan daya beli. Sensitif terhadap perubahan pajak konsumsi.',
+        role: 'Harga makan harian',
+        desc: 'Paling sensitif sama PPN. Harga nasi, gorengan, dan es teh bergerak dari sini.',
         icon: Store,
         badge: 'Zona Ekonomi',
     },
 ];
+
+const PREVIEW_STATS = [
+    { label: 'Kas Kota', value: 'Rp1,2 M', tone: 'text-moss' },
+    { label: 'Biaya Hidup', value: '+8,5%', tone: 'text-mustard' },
+    { label: 'Risiko Demo', value: '41/100', tone: 'text-terracotta' },
+];
+
+function SectionLabel({ children }: { children: string }) {
+    return (
+        <p className="font-pixel text-sm uppercase tracking-widest text-terracotta">
+            ■ {children}
+        </p>
+    );
+}
 
 export default function LandingPage() {
     const [dialogIndex, setDialogIndex] = useState(0);
@@ -92,223 +102,193 @@ export default function LandingPage() {
     };
 
     return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-emerald-400 selection:text-slate-950">
+        <div className="min-h-screen bg-cream text-ink selection:bg-terracotta selection:text-cream">
             {/* Navbar */}
-            <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-                    <a href="#top" className="flex items-center gap-2 font-mono text-lg font-bold tracking-tight text-emerald-400">
-                        <Building2 className="h-5 w-5" />
-                        <span>THEOTAX</span>
+            <header className="sticky top-0 z-50 border-b-2 border-ink bg-cream">
+                <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+                    <a href="#top" className="flex items-center gap-2 font-pixel text-xl font-bold tracking-wide">
+                        <span className="flex h-8 w-8 items-center justify-center border-2 border-ink bg-terracotta text-cream shadow-pixel-sm">
+                            <Building2 className="h-4 w-4" />
+                        </span>
+                        THEOTAX
                     </a>
 
-                    <nav className="hidden items-center gap-7 text-sm text-slate-300 md:flex">
-                        <a href="#tentang" className="transition hover:text-emerald-400">Tentang</a>
-                        <a href="#alur" className="transition hover:text-emerald-400">Cara Main</a>
-                        <a href="#peta" className="transition hover:text-emerald-400">Peta Kota</a>
-                        <a href="#agentic" className="transition hover:text-emerald-400">Agentic AI</a>
+                    <nav className="hidden items-center gap-7 font-pixel text-sm uppercase tracking-wider md:flex">
+                        <a href="#tentang" className="hover:text-terracotta">Tentang</a>
+                        <a href="#alur" className="hover:text-terracotta">Cara Main</a>
+                        <a href="#peta" className="hover:text-terracotta">Peta Kota</a>
+                        <a href="#agentic" className="hover:text-terracotta">Agentic AI</a>
                     </nav>
 
-                    <Link
-                        to="/play"
-                        className="inline-flex items-center gap-2 rounded-lg bg-emerald-400 px-4 py-2 text-sm font-bold text-slate-950 transition hover:bg-emerald-300"
-                    >
-                        <Play className="h-4 w-4 fill-current" />
-                        Mulai Simulasi
+                    <Link to="/play" className="pixel-btn pixel-btn-primary px-4 py-2 text-sm">
+                        ▶ Main
                     </Link>
                 </div>
             </header>
 
-            {/* Hero Section */}
-            <section id="top" className="relative overflow-hidden border-b border-slate-800/80">
+            {/* Hero */}
+            <section id="top" className="border-b-2 border-ink">
                 <div className="mx-auto grid max-w-6xl gap-12 px-6 py-20 lg:grid-cols-2 lg:items-center">
                     <div>
-                        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1 font-mono text-xs uppercase tracking-wider text-emerald-300">
-                            <Sparkles className="h-3.5 w-3.5" />
-                            City Sim 2D / Pajak &amp; Mahasiswa / Agentic AI
-                        </div>
+                        <span className="pixel-tag bg-paper">City sim · Pajak · Mahasiswa</span>
 
-                        <h1 className="text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl">
-                            Atur Pajak Kota. <br />
-                            <span className="text-emerald-400">Rasakan Dampaknya.</span>
+                        <h1 className="mt-5 font-pixel text-5xl font-bold uppercase leading-[1.05] sm:text-6xl">
+                            Atur pajak kota.
+                            <br />
+                            <span className="text-terracotta">Rasakan dampaknya.</span>
                         </h1>
 
-                        <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-300 sm:text-lg">
-                            <strong>TheoTax</strong> adalah game simulasi kota isometrik tempat Anda berperan sebagai
-                            pemerintah yang berkolaborasi dengan <strong>Agen AI</strong>—menyeimbangkan kas negara
-                            tanpa membuat mahasiswa dan UMKM lokal tumbang.
+                        <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
+                            Kamu jadi pemerintah kota kampus. Dewan Penasihat AI menghitung skenario pajak,
+                            kamu yang memutuskan. Hasilnya langsung terasa di uang kos dan harga warteg.
                         </p>
 
                         <div className="mt-8 flex flex-wrap items-center gap-4">
-                            <Link
-                                to="/play"
-                                className="inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-6 py-3.5 text-base font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300"
-                            >
-                                <Play className="h-5 w-5 fill-current" />
-                                Mulai Simulasi (Web)
+                            <Link to="/play" className="pixel-btn pixel-btn-primary px-6 py-3 text-base">
+                                ▶ Mulai Simulasi
                             </Link>
-                            <a
-                                href="#alur"
-                                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-6 py-3.5 text-base font-semibold text-slate-200 transition hover:border-slate-500 hover:bg-slate-800"
-                            >
-                                Lihat Cara Kerja AI
-                                <ChevronRight className="h-4 w-4" />
+                            <a href="#alur" className="pixel-btn pixel-btn-secondary px-6 py-3 text-base">
+                                Cara Main
                             </a>
                         </div>
 
-                        <p className="mt-4 font-mono text-xs text-slate-400">
-                            Build Web · React + Phaser 3 + FastAPI · Terbaik dimainkan di laptop
+                        <p className="mt-6 font-mono text-xs text-ink-muted">
+                            React · Phaser 3 · FastAPI — paling enak dimainkan di laptop
                         </p>
                     </div>
 
-                    {/* Game-Native Dialog Preview Card (Adaptasi ALIF) */}
-                    <div className="rounded-2xl border-2 border-slate-700 bg-slate-900/90 p-6 shadow-2xl">
-                        <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3 font-mono text-xs text-slate-400">
-                            <span>PREVIEW SIMULASI · KOTA KAMPUS</span>
-                            <span className="rounded bg-amber-400/15 px-2 py-0.5 text-amber-300">
-                                STATUS: MENUNGGU APPROVAL
-                            </span>
+                    {/* Preview window */}
+                    <div className="pixel-panel">
+                        <div className="flex items-center justify-between border-b-2 border-ink bg-ink px-4 py-2 font-pixel text-xs uppercase tracking-wider text-cream">
+                            <span>Kota Kampus · Bulan 3</span>
+                            <span className="border-2 border-cream bg-mustard px-2 text-ink">Menunggu approval</span>
                         </div>
 
-                        {/* Mini Mock Stats */}
-                        <div className="mb-6 grid grid-cols-3 gap-3 text-center">
-                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                                <p className="font-mono text-[11px] text-slate-400">KAS KOTA</p>
-                                <p className="mt-1 font-mono text-lg font-bold text-emerald-400">Rp 1,2M</p>
+                        <div className="p-5">
+                            <div className="grid grid-cols-3 gap-3 text-center">
+                                {PREVIEW_STATS.map((stat) => (
+                                    <div key={stat.label} className="border-2 border-ink bg-paper p-3">
+                                        <p className="font-pixel text-[11px] uppercase tracking-wider text-ink-muted">
+                                            {stat.label}
+                                        </p>
+                                        <p className={`mt-1 font-mono text-lg font-bold ${stat.tone}`}>{stat.value}</p>
+                                    </div>
+                                ))}
                             </div>
-                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                                <p className="font-mono text-[11px] text-slate-400">BIAYA HIDUP</p>
-                                <p className="mt-1 font-mono text-lg font-bold text-amber-400">+8.5%</p>
-                            </div>
-                            <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                                <p className="font-mono text-[11px] text-slate-400">RISIKO DEMO</p>
-                                <p className="mt-1 font-mono text-lg font-bold text-rose-400">SEDANG</p>
-                            </div>
-                        </div>
 
-                        {/* Interactive RPG Dialog Box */}
-                        <div className="rounded-xl border-2 border-emerald-400/40 bg-slate-950 p-5">
-                            <p className="font-mono text-xs font-bold tracking-wider text-emerald-400">
-                                {DIALOGS[dialogIndex].speaker}
-                            </p>
-                            <p className="mt-2 min-h-[56px] text-sm leading-relaxed text-slate-200">
-                                “{DIALOGS[dialogIndex].text}”
-                            </p>
-                            <div className="mt-4 flex items-center justify-between">
-                                <span className="font-mono text-[11px] text-slate-500">
-                                    {dialogIndex + 1} / {DIALOGS.length}
+                            {/* RPG dialog box */}
+                            <div className="relative mt-6 border-2 border-ink bg-cream p-5 pt-6 shadow-pixel-sm">
+                                <span className="absolute -top-3 left-4 border-2 border-ink bg-terracotta px-2 font-pixel text-xs uppercase tracking-wider text-cream">
+                                    {DIALOGS[dialogIndex].speaker}
                                 </span>
-                                <button
-                                    type="button"
-                                    onClick={handleNextDialog}
-                                    className="inline-flex items-center gap-1 rounded-md bg-emerald-400/15 px-3 py-1.5 font-mono text-xs font-bold text-emerald-300 transition hover:bg-emerald-400/25"
-                                >
-                                    LANJUT ▶
-                                </button>
+                                <p className="min-h-[56px] text-sm leading-relaxed">
+                                    “{DIALOGS[dialogIndex].text}”
+                                </p>
+                                <div className="mt-4 flex items-center justify-between">
+                                    <span className="font-mono text-xs text-ink-muted">
+                                        {dialogIndex + 1}/{DIALOGS.length}
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleNextDialog}
+                                        className="pixel-btn pixel-btn-secondary px-3 py-1 text-xs"
+                                    >
+                                        Lanjut ▶
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </section>
 
-            {/* Mengapa TheoTax Ada */}
-            <section id="tentang" className="border-b border-slate-800/80 py-20">
+            {/* Kenapa TheoTax */}
+            <section id="tentang" className="border-b-2 border-ink bg-paper py-20">
                 <div className="mx-auto max-w-6xl px-6">
-                    <div className="max-w-2xl">
-                        <p className="font-mono text-xs font-bold uppercase tracking-widest text-emerald-400">
-                            MENGAPA THEOTAX ADA
-                        </p>
-                        <h2 className="mt-2 text-3xl font-bold text-white">
-                            Kebijakan pajak tidak pernah hidup di slide presentasi.
-                        </h2>
-                    </div>
+                    <SectionLabel>Kenapa TheoTax</SectionLabel>
+                    <h2 className="mt-3 max-w-2xl font-pixel text-3xl font-bold uppercase sm:text-4xl">
+                        Pajak itu tidak berhenti di slide presentasi.
+                    </h2>
 
                     <div className="mt-10 grid gap-6 md:grid-cols-2">
-                        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 p-6">
-                            <div className="mb-3 flex items-center gap-2 text-rose-400">
-                                <AlertTriangle className="h-5 w-5" />
-                                <h3 className="font-bold">Biasanya dipelajari lewat</h3>
+                        <div className="pixel-panel p-6">
+                            <div className="mb-4 flex items-center gap-2">
+                                <span className="flex h-7 w-7 items-center justify-center border-2 border-ink bg-cream">
+                                    <X className="h-4 w-4" />
+                                </span>
+                                <h3 className="font-pixel text-lg uppercase">Biasanya</h3>
                             </div>
-                            <ul className="space-y-2.5 text-sm text-slate-400">
-                                <li>• Teori makroekonomi statis dan hafalan tarif pajak</li>
-                                <li>• Artikel kebijakan tanpa melihat efek langsung ke kantong mahasiswa</li>
-                                <li>• Simulasi satu arah tanpa konsekuensi sosial yang nyata</li>
+                            <ul className="space-y-2.5 text-sm text-ink-muted">
+                                <li>— Hafalan tarif pajak dan teori makro</li>
+                                <li>— Baca artikel kebijakan tanpa lihat efeknya ke dompet</li>
+                                <li>— Simulasi satu arah, tidak ada yang protes</li>
                             </ul>
                         </div>
 
-                        <div className="rounded-2xl border border-emerald-400/30 bg-emerald-950/20 p-6">
-                            <div className="mb-3 flex items-center gap-2 text-emerald-400">
-                                <CheckCircle2 className="h-5 w-5" />
-                                <h3 className="font-bold text-white">Di dalam TheoTax</h3>
+                        <div className="pixel-panel p-6">
+                            <div className="mb-4 flex items-center gap-2">
+                                <span className="flex h-7 w-7 items-center justify-center border-2 border-ink bg-terracotta text-cream">
+                                    <Check className="h-4 w-4" />
+                                </span>
+                                <h3 className="font-pixel text-lg uppercase">Di TheoTax</h3>
                             </div>
-                            <ul className="space-y-2.5 text-sm text-slate-200">
-                                <li>• Setiap persen pajak langsung mengubah biaya kos, makan, dan kepuasan warga</li>
-                                <li>• Agen AI menghitung skenario trade-off secara otomatis di balik layar</li>
-                                <li>• Keputusan tetap dikendalikan manusia lewat gerbang persetujuan (HITL)</li>
+                            <ul className="space-y-2.5 text-sm">
+                                <li>— Tiap persen pajak mengubah uang kos, harga makan, dan mood warga</li>
+                                <li>— AI menghitung trade-off-nya pakai rumus ekonomi, bukan tebakan</li>
+                                <li>— Tidak ada kebijakan yang jalan tanpa persetujuanmu</li>
                             </ul>
                         </div>
                     </div>
                 </div>
             </section>
 
-            {/* Quest Log: 4 Langkah Agentic AI */}
-            <section id="alur" className="border-b border-slate-800/80 py-20">
+            {/* Quest Log */}
+            <section id="alur" className="border-b-2 border-ink py-20">
                 <div className="mx-auto max-w-6xl px-6">
-                    <p className="font-mono text-xs font-bold uppercase tracking-widest text-emerald-400">
-                        QUEST LOG · CARA BERMAIN
-                    </p>
-                    <h2 className="mt-2 text-3xl font-bold text-white">
-                        Kolaborasi Manusia &amp; Agen AI di Setiap Giliran
+                    <SectionLabel>Quest Log</SectionLabel>
+                    <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
+                        Satu giliran, empat langkah
                     </h2>
 
                     <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                         {QUEST_STEPS.map((item) => (
-                            <div
-                                key={item.step}
-                                className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 transition hover:border-emerald-400/40"
-                            >
-                                <div className="flex items-center justify-between font-mono text-xs">
-                                    <span className="text-lg font-bold text-emerald-400">{item.step}</span>
-                                    <span className="rounded bg-slate-800 px-2 py-0.5 text-slate-300">
-                                        {item.tag}
-                                    </span>
+                            <div key={item.step} className="pixel-panel flex flex-col p-5">
+                                <div className="flex items-center justify-between">
+                                    <span className="font-mono text-2xl font-bold text-terracotta">{item.step}</span>
+                                    <span className="pixel-tag bg-paper">{item.tag}</span>
                                 </div>
-                                <h3 className="mt-4 text-lg font-bold text-white">{item.title}</h3>
-                                <p className="mt-2 text-sm leading-relaxed text-slate-400">{item.desc}</p>
+                                <h3 className="mt-4 font-pixel text-xl uppercase">{item.title}</h3>
+                                <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.desc}</p>
                             </div>
                         ))}
                     </div>
                 </div>
             </section>
 
-            {/* World Map: Preview Lokasi */}
-            <section id="peta" className="border-b border-slate-800/80 py-20">
+            {/* World Map */}
+            <section id="peta" className="border-b-2 border-ink bg-paper py-20">
                 <div className="mx-auto max-w-6xl px-6">
-                    <p className="font-mono text-xs font-bold uppercase tracking-widest text-emerald-400">
-                        WORLD MAP · JELAJAHI KOTA
-                    </p>
-                    <h2 className="mt-2 text-3xl font-bold text-white">
-                        Empat Zona yang Bereaksi Terhadap Kebijakanmu
+                    <SectionLabel>Peta Kota</SectionLabel>
+                    <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
+                        Empat zona yang ikut kena
                     </h2>
 
                     <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                         {LOCATIONS.map((loc) => {
                             const Icon = loc.icon;
                             return (
-                                <div
-                                    key={loc.name}
-                                    className="flex flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/70 p-6"
-                                >
+                                <div key={loc.name} className="pixel-panel flex flex-col justify-between p-5">
                                     <div>
-                                        <div className="mb-4 inline-flex rounded-xl bg-emerald-400/10 p-3 text-emerald-400">
-                                            <Icon className="h-6 w-6" />
+                                        <div className="mb-4 inline-flex h-11 w-11 items-center justify-center border-2 border-ink bg-terracotta text-cream shadow-pixel-sm">
+                                            <Icon className="h-5 w-5" />
                                         </div>
-                                        <span className="block font-mono text-[11px] uppercase tracking-wider text-slate-400">
+                                        <span className="block font-pixel text-xs uppercase tracking-wider text-ink-muted">
                                             {loc.badge}
                                         </span>
-                                        <h3 className="mt-1 text-lg font-bold text-white">{loc.name}</h3>
-                                        <p className="mt-2 text-sm text-slate-400">{loc.desc}</p>
+                                        <h3 className="mt-1 font-pixel text-xl uppercase">{loc.name}</h3>
+                                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">{loc.desc}</p>
                                     </div>
-                                    <p className="mt-5 border-t border-slate-800 pt-3 font-mono text-xs text-emerald-300">
+                                    <p className="mt-5 border-t-2 border-dashed border-ink pt-3 font-mono text-xs">
                                         {loc.role}
                                     </p>
                                 </div>
@@ -318,71 +298,58 @@ export default function LandingPage() {
                 </div>
             </section>
 
-            {/* Agentic AI & Human-in-the-Loop Highlight */}
-            <section id="agentic" className="border-b border-slate-800/80 py-20">
+            {/* Agentic AI + HITL */}
+            <section id="agentic" className="border-b-2 border-ink py-20">
                 <div className="mx-auto max-w-6xl px-6">
-                    <div className="rounded-3xl border border-emerald-400/30 bg-gradient-to-br from-slate-900 to-emerald-950/30 p-8 sm:p-12">
-                        <div className="grid gap-8 lg:grid-cols-2 lg:items-center">
-                            <div>
-                                <div className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-emerald-400">
-                                    <Bot className="h-4 w-4" />
-                                    BUKAN SEKADAR CHATBOT
-                                </div>
-                                <h2 className="mt-3 text-3xl font-bold text-white">
-                                    AI Menyusun Skenario, Manusia Memegang Kendali.
-                                </h2>
-                                <p className="mt-4 text-sm leading-relaxed text-slate-300 sm:text-base">
-                                    Di balik layar, Agen AI memanggil fungsi komputasi ekonomi nyata untuk menghitung
-                                    inflasi, defisit kas, dan risiko demo. Namun backend akan selalu menahan perubahan
-                                    kebijakan kritis hingga Anda memberikan persetujuan eksplisit.
+                    <div className="pixel-panel grid gap-8 p-8 sm:p-10 lg:grid-cols-2 lg:items-center">
+                        <div>
+                            <SectionLabel>Di balik layar</SectionLabel>
+                            <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
+                                AI menghitung. Kamu yang memutuskan.
+                            </h2>
+                            <p className="mt-4 text-sm leading-relaxed text-ink-muted sm:text-base">
+                                Agen memanggil fungsi Python sungguhan untuk menghitung kas kota, biaya hidup, dan
+                                risiko demo. Hasilnya ditahan backend sampai kamu kasih persetujuan.
+                            </p>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                            <div className="border-2 border-ink bg-paper p-5">
+                                <Scale className="h-5 w-5 text-terracotta" />
+                                <h3 className="mt-3 font-pixel text-lg uppercase">Tool calling</h3>
+                                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                                    Angka datang dari mesin ekonomi di FastAPI, bukan dikarang model.
                                 </p>
                             </div>
-
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-5">
-                                    <Scale className="h-5 w-5 text-emerald-400" />
-                                    <h3 className="mt-3 font-bold text-white">Tool Calling Nyata</h3>
-                                    <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                                        Agen menjalankan rumus ekonomi deterministik di FastAPI, bukan sekadar menebak angka.
-                                    </p>
-                                </div>
-                                <div className="rounded-xl border border-slate-800 bg-slate-950/80 p-5">
-                                    <ShieldCheck className="h-5 w-5 text-emerald-400" />
-                                    <h3 className="mt-3 font-bold text-white">Hard Approval Gate</h3>
-                                    <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                                        Kebijakan berisiko berstatus <code className="text-amber-300">pending_approval</code> sampai disetujui pemain.
-                                    </p>
-                                </div>
+                            <div className="border-2 border-ink bg-paper p-5">
+                                <ShieldCheck className="h-5 w-5 text-terracotta" />
+                                <h3 className="mt-3 font-pixel text-lg uppercase">Approval gate</h3>
+                                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+                                    Status <code className="font-mono text-ink">pending_approval</code> sampai kamu
+                                    klik Approve. Token salah, ditolak.
+                                </p>
                             </div>
                         </div>
                     </div>
                 </div>
             </section>
 
-            {/* Press Start CTA */}
+            {/* Press Start */}
             <section className="py-20 text-center">
                 <div className="mx-auto max-w-2xl px-6">
-                    <p className="font-mono text-xs font-bold uppercase tracking-widest text-emerald-400">
-                        ▶ PRESS START
-                    </p>
-                    <h2 className="mt-3 text-3xl font-extrabold text-white sm:text-4xl">
-                        Siap Menjaga Ekonomi Kota Tetap Seimbang?
+                    <p className="font-pixel text-sm uppercase tracking-widest text-terracotta">▶ Press start</p>
+                    <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
+                        Kas kota menipis. Anak kos mulai ngeluh.
                     </h2>
-                    <p className="mt-4 text-slate-400">
-                        Uji keputusan pajakmu sekarang dan lihat bagaimana kota kampus bereaksi secara langsung.
-                    </p>
-                    <Link
-                        to="/play"
-                        className="mt-8 inline-flex items-center gap-2 rounded-xl bg-emerald-400 px-8 py-4 text-base font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-300"
-                    >
-                        <Play className="h-5 w-5 fill-current" />
-                        Mulai Simulasi Sekarang
+                    <p className="mt-4 text-ink-muted">Coba enam bulan jadi pemerintah kota kampus.</p>
+                    <Link to="/play" className="pixel-btn pixel-btn-primary mt-8 px-8 py-4 text-lg">
+                        ▶ Mulai Simulasi
                     </Link>
                 </div>
             </section>
 
             {/* Footer */}
-            <footer className="border-t border-slate-800/80 py-8 text-center font-mono text-xs text-slate-500">
+            <footer className="border-t-2 border-ink bg-ink py-6 text-center font-mono text-xs text-cream">
                 TheoTax · Agentic Era: Human-AI Collaboration in the Digital Economy
             </footer>
         </div>

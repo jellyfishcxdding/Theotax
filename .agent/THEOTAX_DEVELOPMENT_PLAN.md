@@ -135,9 +135,9 @@ def calculate_next_state(current: dict, vat_rate: float, property_tax_rate: floa
   ```
 * **4 Fixed City Zones (Drawn with Crisp Isometric Blocks/Sprites + Labels):**
   * **Balai Kota (Gov Zone):** `(col: 1, row: 1)` — Highlighted in `government` POV.
-  * **Kampus Utama (Academic Zone):** `(col: 4, row: 1)` — Highlighted in `student` POV; shows pulsing crimson protest badge if `protest_risk >= 60`.
+  * **Kampus Utama (Academic Zone):** `(col: 4, row: 1)` — Highlighted in `student` POV; shows pulsing terracotta protest badge if `protest_risk >= 60`.
   * **Kawasan Kosan (Housing Zone):** `(col: 1, row: 4)` — Highlighted in `student` POV; turns amber/red if `student_kos_cost > 1400`.
-  * **Warung & UMKM (Economy Zone):** `(col: 4, row: 4)` — Highlighted in `student` POV; shows emerald growth pulse if `treasury >= 1300` and `protest_risk < 40`.
+  * **Warung & UMKM (Economy Zone):** `(col: 4, row: 4)` — Highlighted in `student` POV; shows moss-green growth pulse if `treasury >= 1300` and `protest_risk < 40`.
 
 ### D. Exact REST API Contract
 
@@ -154,28 +154,35 @@ def calculate_next_state(current: dict, vat_rate: float, property_tax_rate: floa
 
 ## 3. Visual Design System (Consistent Web Style — MANDATORY)
 
-Both the **Landing Page (`/`)** and **Simulation Page (`/play`)** MUST follow a unified **Cinematic Civic-Game Poster + ALIF Hybrid** aesthetic:
+Both the **Landing Page (`/`)** and **Simulation Page (`/play`)** MUST follow a unified **warm, clean pixel-art** aesthetic (cream paper, ink outlines, hard pixel shadows), with ALIF-style game-native storytelling: RPG dialog boxes (`LANJUT ▶`), Quest Log step cards, World Map zone previews, and grounded Indonesian campus/kosan charm.
 
-* **Structure & Visual Drama (Reference: Atomic Heart Hero Poster):** Full-bleed dark cinematic stage framed with bold crimson accents, massive centered uppercase display headlines, foreground/background depth layering, minimal top navigation, and sharp rectangular high-contrast CTA buttons.
-* **Soul & Game-Native Storytelling (Reference: `alif.games`):** Interactive RPG/sim dialog boxes (`LANJUT ▶`), Quest Log step cards, World Map zone previews, and grounded Indonesian campus/kosan charm.
+Tokens live in `frontend/src/index.css` (`@theme`) and are exposed as Tailwind utilities.
 
 ### Color Tokens (Tailwind CSS)
 
-* **Outer Frame / Dramatic Accent (Crimson):** `bg-red-700` / `bg-red-800` (`#b91c1c` / `#991b1b`) — hero outer border/backdrop framing, primary play CTA button, and high-alert protest/deficit states.
-* **Main Stage / Canvas Background:** `bg-neutral-950` (`#09090b`) with subtle dark atmospheric gradients (`from-neutral-900/90 to-black`).
-* **Elevated Surface / Panels:** `bg-neutral-900/90` with crisp `border-neutral-800` (or `border-red-600/40` for highlighted alerts).
-* **High-Contrast Secondary CTA (Top-Right Nav):** Solid `bg-white text-neutral-950 hover:bg-neutral-200` (sharp rectangle, uppercase tracking).
-* **Semantic Simulation Accents:**
-  * **Surplus / Approved / Safe:** `emerald-400`
-  * **Pending HITL Approval / Inflation Warning:** `amber-400`
-  * **High Protest Risk / Tax Crisis:** `red-500`
-* **Text Hierarchy:** `text-white` (Display/Primary) | `text-neutral-300` (Body) | `text-neutral-500` (Metadata).
+| Token | Hex | Utility | Use |
+| :--- | :--- | :--- | :--- |
+| Cream | `#FAF7F0` | `bg-cream` | Main surface, panels |
+| Paper | `#F1EBDD` | `bg-paper` | Alternating sections, inset boxes |
+| Ink | `#1C1917` | `border-ink` / `text-ink` | All borders, primary text, window title bars |
+| Ink Muted | `#57534E` | `text-ink-muted` | Body copy, metadata |
+| Terracotta | `#D94E34` | `bg-terracotta` / `text-terracotta` | Primary CTA, accent, high protest risk / deficit |
+| Terracotta Dark | `#B83F28` | `bg-terracotta-dark` | Primary CTA hover |
+| Moss | `#3F7D4E` | `text-moss` | Surplus / approved / safe |
+| Mustard | `#E0A526` | `bg-mustard` | Pending HITL approval / inflation warning |
 
-### Typography & Geometry Rules
+### Geometry Rules
 
-* **Hero Display Headline:** Massive, ultra-bold, all-caps geometric/industrial display font (`Archivo Black` or `Space Grotesk` ExtraBold), centered, tight line-height (`leading-[0.95]`), white (`text-white`).
-* **Navigation & Buttons:** Sharp rectangular geometry (`rounded-none` or `rounded-sm`—**avoid `rounded-full` pill buttons**). Uppercase, tracked-out labels (`text-xs font-bold tracking-[0.15em] uppercase`).
-* **In-Game Stats, Dialog Boxes & Agent Logs:** Monospace (`JetBrains Mono` / `font-mono`) so tax percentages, *Kas Kota*, *Dompet Mahasiswa*, and ALIF-style RPG dialog boxes feel distinctly game-native.
+* **Borders:** Always `2px solid #1C1917` (`border-2 border-ink`).
+* **Shadows:** Hard pixel offset only — `shadow-pixel` (`4px 4px 0px #1C1917`) or `shadow-pixel-sm` (`2px 2px 0px`). No blurred/soft shadows, no gradients, no glassmorphism.
+* **Corners:** Square. **No `rounded-*` classes, no pill badges.**
+* **Component classes (in `index.css`):** `.pixel-panel`, `.pixel-tag`, `.pixel-btn` + `.pixel-btn-primary` / `.pixel-btn-secondary` (lifts on hover, presses flat on click).
+
+### Typography
+
+* **Headings, nav, buttons, labels, tags:** `Pixelify Sans` (`font-pixel`), uppercase for headings/labels.
+* **Numbers, stats, *Kas Kota*, tax %, agent logs, code:** `IBM Plex Mono` (`font-mono`).
+* **Body paragraphs:** `IBM Plex Sans` (`font-sans`, default) for readability.
 
 ---
 
@@ -308,7 +315,7 @@ FRONTEND_ORIGIN=http://localhost:5173
 * **Tasks:**
   1. Verify `.gitignore` excludes `node_modules/`, `dist/`, `venv/`, `__pycache__/`, `.env`, and `*.db`.
   2. Configure Tailwind CSS in `frontend/` and install `react-router-dom`, `lucide-react`, and `phaser`.
-  3. Load `Archivo Black`, `Space Grotesk`, and `JetBrains Mono` in `frontend/index.html`.
+  3. Load `Pixelify Sans`, `IBM Plex Mono`, and `IBM Plex Sans` in `frontend/index.html`.
   4. Set up `frontend/src/App.tsx` with routes `/` (`LandingPage`) and `/play` (`SimulationPage` placeholder).
   5. Generate `backend/requirements.txt` and `backend/.env.example` (Section 6), then create `backend/core/database.py` and `backend/models/db_models.py` (Section 5).
   6. Set up `backend/main.py` with CORS, automatic `init_db()` on startup, and `GET /health`.
@@ -319,13 +326,13 @@ FRONTEND_ORIGIN=http://localhost:5173
 * **Tasks:**
   1. Build reusable sharp-edged UI primitives (`Button`, `StatusBadge`, `PanelCard`, `DialogBox`) following Section 3 tokens.
   2. Implement `frontend/src/pages/LandingPage.tsx`:
-     * **Top Nav Overlay:** Stylized `THEOTAX` wordmark, uppercase center links (`HOME`, `2 POV`, `ALUR`, `AGENTIC AI`), sharp white rectangular CTA (`MULAI SIMULASI`).
-     * **Cinematic Framed Hero:** Dark atmospheric backdrop framed by a crimson outer border (`bg-red-800`), massive centered uppercase display headline, and sharp crimson CTA (`▶ MULAI SIMULASI`).
+     * **Top Nav:** Pixel `THEOTAX` wordmark, uppercase `font-pixel` links, terracotta pixel CTA.
+     * **Hero:** Cream surface, large `font-pixel` uppercase headline, terracotta `▶ MULAI SIMULASI` pixel button, and a pixel-window preview of city stats.
      * **ALIF-Style Dialog Strip:** Interactive RPG dialog box (`LANJUT ▶`) contrasting **POV Mahasiswa Kos** and **POV Pemerintah / Dewan Penasihat AI**.
      * **Dual-POV Showcase:** Side-by-side cards showing **POV Pemerintah** vs. **POV Mahasiswa**.
      * **Quest Log (4 Langkah Agentic AI)**, **World Map (4 Zona Kota)**, and **Press Start Footer CTA**.
   3. Audit all Indonesian copy against Section 4 (Anti-AI-Slop Rule).
-* **Definition of Done:** Responsive on desktop/laptop, zero console errors, consistent crimson/dark-stage poster aesthetic.
+* **Definition of Done:** Responsive on desktop/laptop, zero console errors, consistent cream/ink pixel-art aesthetic (Section 3).
 
 ### Phase 3: Phaser 3 Isometric Grid Engine (`CityScene.ts`)
 

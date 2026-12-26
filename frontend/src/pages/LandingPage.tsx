@@ -1,25 +1,65 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import {
     Building2,
     GraduationCap,
     Home,
+    Landmark,
     Store,
-    Scale,
-    ShieldCheck,
-    X,
-    Check,
+    Wallet,
+    ArrowLeftRight,
 } from 'lucide-react';
+import Button from '../components/ui/Button';
+import DialogBox from '../components/ui/DialogBox';
+import PanelCard from '../components/ui/PanelCard';
+import StatusBadge from '../components/ui/StatusBadge';
+import type { DialogLine } from '../components/ui/types';
+import { PixelSkyline, PixelSun } from '../components/landing/PixelScenery';
 
-const DIALOGS = [
+/* ------------------------------------------------------------------ */
+/* Content                                                             */
+/* ------------------------------------------------------------------ */
+
+const NAV_LINKS = [
+    { href: '#top', label: 'Home' },
+    { href: '#pov', label: '2 POV' },
+    { href: '#alur', label: 'Alur' },
+    { href: '#agentic', label: 'Agentic AI' },
+];
+
+const DIALOG_LINES: DialogLine[] = [
     {
-        speaker: 'ANAK KOS',
-        text: 'PPN naik 2% kedengarannya kecil. Tapi nasi warteg, kopi, sama uang kos ikut naik semua.',
+        speaker: 'Rara, anak kos',
+        pov: 'student',
+        text: 'Bulan ini kos naik 150 ribu. Kata ibu kos, gara-gara pajak properti naik.',
     },
     {
-        speaker: 'DEWAN PENASIHAT AI',
-        text: 'Saya sudah hitung tiga skenario pajak. Kebijakan tidak berlaku sebelum Anda setujui.',
+        speaker: 'Dewan Penasihat AI',
+        pov: 'government',
+        text: 'Kas kota defisit 8%. Ada tiga opsi: naikkan PPN, naikkan pajak kos, atau potong subsidi.',
     },
+    {
+        speaker: 'Rara, anak kos',
+        pov: 'student',
+        text: 'Kalau PPN naik lagi, nasi warteg bisa tembus 18 ribu. Uang saku nggak sampai akhir bulan.',
+    },
+    {
+        speaker: 'Dewan Penasihat AI',
+        pov: 'government',
+        text: 'Opsi paling aman sudah saya hitung. Tapi tidak akan saya terapkan sebelum Anda setuju.',
+    },
+];
+
+// Turn-1 baseline from the dev plan (Section 2A)
+const GOV_STATS = [
+    { label: 'Kas Kota', value: 'Rp1.200 jt' },
+    { label: 'PPN', value: '11%' },
+    { label: 'Pajak Kos', value: '5%' },
+    { label: 'Subsidi', value: 'Rp150 jt/bln' },
+];
+
+const WALLET = [
+    { label: 'Uang kos', value: 'Rp1.200.000', pct: 40, color: 'bg-terracotta' },
+    { label: 'Makan', value: 'Rp1.350.000', pct: 45, color: 'bg-mustard' },
+    { label: 'Sisa', value: 'Rp450.000', pct: 15, color: 'bg-moss' },
 ];
 
 const QUEST_STEPS = [
@@ -27,7 +67,7 @@ const QUEST_STEPS = [
         step: '01',
         tag: 'Target',
         title: 'Kasih instruksi',
-        desc: 'Tulis tujuanmu sebagai pemerintah. Misalnya: tambal defisit kas 10% tanpa bikin mahasiswa demo.',
+        desc: 'Tulis tujuanmu sebagai pemerintah. Contoh: tambal defisit kas 10% tanpa bikin mahasiswa demo.',
     },
     {
         step: '02',
@@ -39,73 +79,93 @@ const QUEST_STEPS = [
         step: '03',
         tag: 'Approval',
         title: 'Kamu memutuskan',
-        desc: 'Backend menahan kebijakan sampai kamu klik Approve atau Tolak. Tanpa persetujuan, tidak ada yang berubah.',
+        desc: 'Kebijakan ditahan sampai kamu klik Approve atau Tolak. Tanpa persetujuan, kota tidak berubah.',
     },
     {
         step: '04',
         tag: 'Dampak',
         title: 'Kota bereaksi',
-        desc: 'Kas kota bisa surplus, warung bisa ramai, atau mahasiswa turun ke jalan. Lihat langsung di peta.',
+        desc: 'Bulan berganti. Kas bisa surplus, warung bisa ramai, atau mahasiswa turun ke jalan.',
     },
 ];
 
-const LOCATIONS = [
+const ZONES = [
     {
         name: 'Balai Kota',
-        role: 'PPN · pajak kos · subsidi',
-        desc: 'Tempat pemerintah mengatur tarif pajak dan membagi subsidi dari kas kota.',
-        icon: Building2,
-        badge: 'Zona Pemerintah',
+        coord: '(1,1)',
+        pov: 'government' as const,
+        icon: Landmark,
+        desc: 'Tempat tarif PPN, pajak kos, dan subsidi diputuskan.',
+        reaction: 'Disorot saat POV Pemerintah aktif.',
     },
     {
         name: 'Kampus Utama',
-        role: 'Kepuasan mahasiswa',
-        desc: 'Kalau biaya hidup kelewat mahal, demo dimulai dari sini.',
+        coord: '(4,1)',
+        pov: 'student' as const,
         icon: GraduationCap,
-        badge: 'Zona Akademik',
+        desc: 'Kalau biaya hidup kelewat mahal, demo mulai dari sini.',
+        reaction: 'Tanda demo berkedip saat risiko demo ≥ 60.',
     },
     {
         name: 'Kawasan Kosan',
-        role: 'Uang kos bulanan',
-        desc: 'Pajak properti naik, pemilik kos ikut naikkan sewa. Anak rantau yang paling kena.',
+        coord: '(1,4)',
+        pov: 'student' as const,
         icon: Home,
-        badge: 'Zona Hunian',
+        desc: 'Pajak properti naik, ibu kos ikut naikkan sewa.',
+        reaction: 'Berubah merah saat kos > Rp1.400.000.',
     },
     {
         name: 'Warung & UMKM',
-        role: 'Harga makan harian',
-        desc: 'Paling sensitif sama PPN. Harga nasi, gorengan, dan es teh bergerak dari sini.',
+        coord: '(4,4)',
+        pov: 'student' as const,
         icon: Store,
-        badge: 'Zona Ekonomi',
+        desc: 'Paling sensitif sama PPN. Harga nasi dan es teh bergerak dari sini.',
+        reaction: 'Tumbuh hijau saat kas ≥ Rp1.300 jt dan risiko demo < 40.',
     },
 ];
 
-const PREVIEW_STATS = [
-    { label: 'Kas Kota', value: 'Rp1,2 M', tone: 'text-moss' },
-    { label: 'Biaya Hidup', value: '+8,5%', tone: 'text-mustard' },
-    { label: 'Risiko Demo', value: '41/100', tone: 'text-terracotta' },
+// Real output of calculate_next_state(vat=12, prop=6, subsidy=140) from the Turn-1 baseline
+const AGENT_LOG = [
+    { step: '01', type: 'DECOMPOSE', detail: 'target: tambal defisit tanpa memicu demo' },
+    { step: '02', type: 'TOOL_CALL', detail: 'get_current_city_state()' },
+    { step: '03', type: 'TOOL_CALL', detail: 'run_tax_scenario(vat=12, prop=6, sub=140)' },
+    { step: '04', type: 'TOOL_RESULT', detail: 'kas 1212.0 · biaya hidup 101.6 · demo 28.8' },
+    { step: '05', type: 'PROPOSAL', detail: 'risk=LOW · status=pending_approval' },
 ];
 
-function SectionLabel({ children }: { children: string }) {
+/* ------------------------------------------------------------------ */
+/* Small local pieces                                                  */
+/* ------------------------------------------------------------------ */
+
+function SectionHeading({ label, title, children }: { label: string; title: string; children?: string }) {
     return (
-        <p className="font-pixel text-sm uppercase tracking-widest text-terracotta">
-            ■ {children}
-        </p>
+        <div className="max-w-2xl">
+            <p className="font-pixel text-sm uppercase tracking-widest text-terracotta">■ {label}</p>
+            <h2 className="mt-3 font-pixel text-3xl font-bold uppercase leading-tight sm:text-4xl">{title}</h2>
+            {children && <p className="mt-3 text-ink-muted">{children}</p>}
+        </div>
     );
 }
 
+function StatCell({ label, value }: { label: string; value: string }) {
+    return (
+        <div className="border-2 border-ink bg-paper p-3">
+            <p className="font-pixel text-[11px] uppercase tracking-wider text-ink-muted">{label}</p>
+            <p className="mt-1 font-mono text-lg font-bold">{value}</p>
+        </div>
+    );
+}
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
+
 export default function LandingPage() {
-    const [dialogIndex, setDialogIndex] = useState(0);
-
-    const handleNextDialog = () => {
-        setDialogIndex((prev) => (prev + 1) % DIALOGS.length);
-    };
-
     return (
         <div className="min-h-screen bg-cream text-ink selection:bg-terracotta selection:text-cream">
-            {/* Navbar */}
+            {/* ---------- Top nav ---------- */}
             <header className="sticky top-0 z-50 border-b-2 border-ink bg-cream">
-                <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+                <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
                     <a href="#top" className="flex items-center gap-2 font-pixel text-xl font-bold tracking-wide">
                         <span className="flex h-8 w-8 items-center justify-center border-2 border-ink bg-terracotta text-cream shadow-pixel-sm">
                             <Building2 className="h-4 w-4" />
@@ -114,242 +174,274 @@ export default function LandingPage() {
                     </a>
 
                     <nav className="hidden items-center gap-7 font-pixel text-sm uppercase tracking-wider md:flex">
-                        <a href="#tentang" className="hover:text-terracotta">Tentang</a>
-                        <a href="#alur" className="hover:text-terracotta">Cara Main</a>
-                        <a href="#peta" className="hover:text-terracotta">Peta Kota</a>
-                        <a href="#agentic" className="hover:text-terracotta">Agentic AI</a>
+                        {NAV_LINKS.map((link) => (
+                            <a key={link.href} href={link.href} className="hover:text-terracotta">
+                                {link.label}
+                            </a>
+                        ))}
                     </nav>
 
-                    <Link to="/play" className="pixel-btn pixel-btn-primary px-4 py-2 text-sm">
-                        ▶ Main
-                    </Link>
+                    <Button to="/play" size="sm" className="sm:px-4 sm:py-2 sm:text-sm">
+                        ▶ Mulai Simulasi
+                    </Button>
                 </div>
             </header>
 
-            {/* Hero */}
-            <section id="top" className="border-b-2 border-ink">
-                <div className="mx-auto grid max-w-6xl gap-12 px-6 py-20 lg:grid-cols-2 lg:items-center">
-                    <div>
-                        <span className="pixel-tag bg-paper">City sim · Pajak · Mahasiswa</span>
+            {/* ---------- Hero (sunset + cream card) ---------- */}
+            <section id="top" className="sunset-backdrop relative overflow-hidden border-b-2 border-ink">
+                <PixelSun className="pointer-events-none absolute left-1/2 top-10 w-[min(70vw,520px)] -translate-x-1/2" />
 
-                        <h1 className="mt-5 font-pixel text-5xl font-bold uppercase leading-[1.05] sm:text-6xl">
+                <div className="relative z-10 mx-auto max-w-6xl px-6 pb-40 pt-16 sm:pt-24">
+                    <div className="pixel-panel mx-auto max-w-3xl p-6 text-center sm:p-10">
+                        <StatusBadge tone="neutral">Simulasi kota · 6 bulan · 2 sudut pandang</StatusBadge>
+
+                        <h1 className="mt-6 font-pixel text-5xl font-bold uppercase leading-[1.05] sm:text-7xl">
                             Atur pajak kota.
                             <br />
                             <span className="text-terracotta">Rasakan dampaknya.</span>
                         </h1>
 
-                        <p className="mt-6 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
-                            Kamu jadi pemerintah kota kampus. Dewan Penasihat AI menghitung skenario pajak,
-                            kamu yang memutuskan. Hasilnya langsung terasa di uang kos dan harga warteg.
+                        <p className="mx-auto mt-6 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
+                            Di satu sisi kamu pemerintah yang harus jaga kas kota. Di sisi lain, kamu lihat sendiri
+                            uang kos dan harga warteg anak rantau ikut naik.
                         </p>
 
-                        <div className="mt-8 flex flex-wrap items-center gap-4">
-                            <Link to="/play" className="pixel-btn pixel-btn-primary px-6 py-3 text-base">
+                        <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
+                            <Button to="/play" size="lg">
                                 ▶ Mulai Simulasi
-                            </Link>
-                            <a href="#alur" className="pixel-btn pixel-btn-secondary px-6 py-3 text-base">
-                                Cara Main
-                            </a>
+                            </Button>
+                            <Button href="#pov" variant="secondary" size="lg">
+                                Lihat 2 POV
+                            </Button>
                         </div>
-
-                        <p className="mt-6 font-mono text-xs text-ink-muted">
-                            React · Phaser 3 · FastAPI — paling enak dimainkan di laptop
-                        </p>
                     </div>
+                </div>
 
-                    {/* Preview window */}
-                    <div className="pixel-panel">
-                        <div className="flex items-center justify-between border-b-2 border-ink bg-ink px-4 py-2 font-pixel text-xs uppercase tracking-wider text-cream">
-                            <span>Kota Kampus · Bulan 3</span>
-                            <span className="border-2 border-cream bg-mustard px-2 text-ink">Menunggu approval</span>
+                <PixelSkyline className="pointer-events-none absolute inset-x-0 bottom-0 h-32 w-full sm:h-40" />
+            </section>
+
+            {/* ---------- ALIF-style dialog strip ---------- */}
+            <section className="border-b-2 border-ink bg-paper py-14">
+                <div className="mx-auto max-w-4xl px-6">
+                    <p className="mb-4 font-pixel text-sm uppercase tracking-widest text-terracotta">
+                        ■ Obrolan di kota kampus
+                    </p>
+                    <DialogBox lines={DIALOG_LINES} />
+                </div>
+            </section>
+
+            {/* ---------- Dual-POV showcase ---------- */}
+            <section id="pov" className="border-b-2 border-ink py-20">
+                <div className="mx-auto max-w-6xl px-6">
+                    <SectionHeading label="2 POV" title="Satu keputusan, dua sisi yang kena">
+                        Ganti sudut pandang kapan saja. Angka di bawah ini adalah kondisi kota di bulan pertama.
+                    </SectionHeading>
+
+                    <div className="mt-10 grid items-stretch gap-6 lg:grid-cols-[1fr_auto_1fr]">
+                        {/* Government */}
+                        <PanelCard
+                            title={
+                                <span className="flex items-center gap-2">
+                                    <Landmark className="h-4 w-4" /> POV Pemerintah · Balai Kota
+                                </span>
+                            }
+                            bodyClassName="flex h-full flex-col p-5"
+                        >
+                            <div className="grid grid-cols-2 gap-3">
+                                {GOV_STATS.map((s) => (
+                                    <StatCell key={s.label} label={s.label} value={s.value} />
+                                ))}
+                            </div>
+                            <ul className="mt-5 space-y-2 text-sm text-ink-muted">
+                                <li>— Kasih target ke Dewan Penasihat AI</li>
+                                <li>— Baca langkah dan hitungan agen</li>
+                                <li>— Approve atau Tolak usulan kebijakan</li>
+                            </ul>
+                            <div className="mt-auto flex items-center justify-between border-t-2 border-dashed border-ink pt-4">
+                                <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
+                                    Risiko demo
+                                </span>
+                                <span className="flex items-center gap-2">
+                                    <span className="font-mono font-bold">22/100</span>
+                                    <StatusBadge tone="safe">Aman</StatusBadge>
+                                </span>
+                            </div>
+                        </PanelCard>
+
+                        <div className="flex items-center justify-center" aria-hidden="true">
+                            <span className="flex h-12 w-12 items-center justify-center border-2 border-ink bg-mustard shadow-pixel-sm">
+                                <ArrowLeftRight className="h-5 w-5 rotate-90 lg:rotate-0" />
+                            </span>
                         </div>
 
-                        <div className="p-5">
-                            <div className="grid grid-cols-3 gap-3 text-center">
-                                {PREVIEW_STATS.map((stat) => (
-                                    <div key={stat.label} className="border-2 border-ink bg-paper p-3">
-                                        <p className="font-pixel text-[11px] uppercase tracking-wider text-ink-muted">
-                                            {stat.label}
-                                        </p>
-                                        <p className={`mt-1 font-mono text-lg font-bold ${stat.tone}`}>{stat.value}</p>
-                                    </div>
+                        {/* Student */}
+                        <PanelCard
+                            title={
+                                <span className="flex items-center gap-2">
+                                    <Wallet className="h-4 w-4" /> POV Mahasiswa · Dompet Bulanan
+                                </span>
+                            }
+                            bodyClassName="flex h-full flex-col p-5"
+                        >
+                            <div className="flex items-baseline justify-between">
+                                <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
+                                    Uang saku
+                                </span>
+                                <span className="font-mono text-2xl font-bold">Rp3.000.000</span>
+                            </div>
+
+                            {/* Segmented wallet bar */}
+                            <div className="mt-4 flex h-6 border-2 border-ink" role="img" aria-label="Pembagian uang saku bulanan">
+                                {WALLET.map((w, i) => (
+                                    <div
+                                        key={w.label}
+                                        className={`${w.color} ${i < WALLET.length - 1 ? 'border-r-2 border-ink' : ''}`}
+                                        style={{ width: `${w.pct}%` }}
+                                    />
                                 ))}
                             </div>
 
-                            {/* RPG dialog box */}
-                            <div className="relative mt-6 border-2 border-ink bg-cream p-5 pt-6 shadow-pixel-sm">
-                                <span className="absolute -top-3 left-4 border-2 border-ink bg-terracotta px-2 font-pixel text-xs uppercase tracking-wider text-cream">
-                                    {DIALOGS[dialogIndex].speaker}
+                            <ul className="mt-4 space-y-2">
+                                {WALLET.map((w) => (
+                                    <li key={w.label} className="flex items-center justify-between text-sm">
+                                        <span className="flex items-center gap-2">
+                                            <span className={`h-3 w-3 border-2 border-ink ${w.color}`} />
+                                            {w.label}
+                                        </span>
+                                        <span className="font-mono font-semibold">{w.value}</span>
+                                    </li>
+                                ))}
+                            </ul>
+
+                            <div className="mt-auto flex items-center justify-between border-t-2 border-dashed border-ink pt-4">
+                                <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
+                                    Kepuasan
                                 </span>
-                                <p className="min-h-[56px] text-sm leading-relaxed">
-                                    “{DIALOGS[dialogIndex].text}”
-                                </p>
-                                <div className="mt-4 flex items-center justify-between">
-                                    <span className="font-mono text-xs text-ink-muted">
-                                        {dialogIndex + 1}/{DIALOGS.length}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={handleNextDialog}
-                                        className="pixel-btn pixel-btn-secondary px-3 py-1 text-xs"
-                                    >
-                                        Lanjut ▶
-                                    </button>
-                                </div>
+                                <span className="font-mono font-bold">72/100</span>
                             </div>
-                        </div>
+                        </PanelCard>
                     </div>
                 </div>
             </section>
 
-            {/* Kenapa TheoTax */}
-            <section id="tentang" className="border-b-2 border-ink bg-paper py-20">
+            {/* ---------- Quest log ---------- */}
+            <section id="alur" className="border-b-2 border-ink bg-paper py-20">
                 <div className="mx-auto max-w-6xl px-6">
-                    <SectionLabel>Kenapa TheoTax</SectionLabel>
-                    <h2 className="mt-3 max-w-2xl font-pixel text-3xl font-bold uppercase sm:text-4xl">
-                        Pajak itu tidak berhenti di slide presentasi.
-                    </h2>
+                    <SectionHeading label="Quest log" title="Satu giliran, empat langkah" />
 
-                    <div className="mt-10 grid gap-6 md:grid-cols-2">
-                        <div className="pixel-panel p-6">
-                            <div className="mb-4 flex items-center gap-2">
-                                <span className="flex h-7 w-7 items-center justify-center border-2 border-ink bg-cream">
-                                    <X className="h-4 w-4" />
-                                </span>
-                                <h3 className="font-pixel text-lg uppercase">Biasanya</h3>
-                            </div>
-                            <ul className="space-y-2.5 text-sm text-ink-muted">
-                                <li>— Hafalan tarif pajak dan teori makro</li>
-                                <li>— Baca artikel kebijakan tanpa lihat efeknya ke dompet</li>
-                                <li>— Simulasi satu arah, tidak ada yang protes</li>
-                            </ul>
-                        </div>
-
-                        <div className="pixel-panel p-6">
-                            <div className="mb-4 flex items-center gap-2">
-                                <span className="flex h-7 w-7 items-center justify-center border-2 border-ink bg-terracotta text-cream">
-                                    <Check className="h-4 w-4" />
-                                </span>
-                                <h3 className="font-pixel text-lg uppercase">Di TheoTax</h3>
-                            </div>
-                            <ul className="space-y-2.5 text-sm">
-                                <li>— Tiap persen pajak mengubah uang kos, harga makan, dan mood warga</li>
-                                <li>— AI menghitung trade-off-nya pakai rumus ekonomi, bukan tebakan</li>
-                                <li>— Tidak ada kebijakan yang jalan tanpa persetujuanmu</li>
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-            </section>
-
-            {/* Quest Log */}
-            <section id="alur" className="border-b-2 border-ink py-20">
-                <div className="mx-auto max-w-6xl px-6">
-                    <SectionLabel>Quest Log</SectionLabel>
-                    <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
-                        Satu giliran, empat langkah
-                    </h2>
-
-                    <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                    <ol className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
                         {QUEST_STEPS.map((item) => (
-                            <div key={item.step} className="pixel-panel flex flex-col p-5">
+                            <li key={item.step} className="pixel-panel flex flex-col p-5">
                                 <div className="flex items-center justify-between">
                                     <span className="font-mono text-2xl font-bold text-terracotta">{item.step}</span>
-                                    <span className="pixel-tag bg-paper">{item.tag}</span>
+                                    <StatusBadge>{item.tag}</StatusBadge>
                                 </div>
                                 <h3 className="mt-4 font-pixel text-xl uppercase">{item.title}</h3>
                                 <p className="mt-2 text-sm leading-relaxed text-ink-muted">{item.desc}</p>
-                            </div>
+                            </li>
                         ))}
-                    </div>
+                    </ol>
                 </div>
             </section>
 
-            {/* World Map */}
-            <section id="peta" className="border-b-2 border-ink bg-paper py-20">
+            {/* ---------- World map ---------- */}
+            <section id="peta" className="border-b-2 border-ink py-20">
                 <div className="mx-auto max-w-6xl px-6">
-                    <SectionLabel>Peta Kota</SectionLabel>
-                    <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
-                        Empat zona yang ikut kena
-                    </h2>
+                    <SectionHeading label="Peta kota" title="Empat zona yang ikut kena">
+                        Grid 6×6. Tiap zona punya reaksi sendiri terhadap kebijakanmu.
+                    </SectionHeading>
 
-                    <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-                        {LOCATIONS.map((loc) => {
-                            const Icon = loc.icon;
+                    <div className="mt-10 grid gap-6 sm:grid-cols-2">
+                        {ZONES.map((zone) => {
+                            const Icon = zone.icon;
+                            const isGov = zone.pov === 'government';
                             return (
-                                <div key={loc.name} className="pixel-panel flex flex-col justify-between p-5">
-                                    <div>
-                                        <div className="mb-4 inline-flex h-11 w-11 items-center justify-center border-2 border-ink bg-terracotta text-cream shadow-pixel-sm">
-                                            <Icon className="h-5 w-5" />
-                                        </div>
-                                        <span className="block font-pixel text-xs uppercase tracking-wider text-ink-muted">
-                                            {loc.badge}
-                                        </span>
-                                        <h3 className="mt-1 font-pixel text-xl uppercase">{loc.name}</h3>
-                                        <p className="mt-2 text-sm leading-relaxed text-ink-muted">{loc.desc}</p>
+                                <PanelCard key={zone.name} bodyClassName="flex gap-4 p-5">
+                                    <div
+                                        className={`flex h-14 w-14 shrink-0 items-center justify-center border-2 border-ink shadow-pixel-sm ${
+                                            isGov ? 'bg-ink text-cream' : 'bg-terracotta text-cream'
+                                        }`}
+                                    >
+                                        <Icon className="h-6 w-6" />
                                     </div>
-                                    <p className="mt-5 border-t-2 border-dashed border-ink pt-3 font-mono text-xs">
-                                        {loc.role}
-                                    </p>
-                                </div>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="font-pixel text-xl uppercase">{zone.name}</h3>
+                                            <span className="font-mono text-xs text-ink-muted">{zone.coord}</span>
+                                        </div>
+                                        <StatusBadge tone={isGov ? 'ink' : 'danger'} className="mt-2">
+                                            {isGov ? 'POV Pemerintah' : 'POV Mahasiswa'}
+                                        </StatusBadge>
+                                        <p className="mt-3 text-sm leading-relaxed text-ink-muted">{zone.desc}</p>
+                                        <p className="mt-3 border-t-2 border-dashed border-ink pt-3 text-xs">
+                                            {zone.reaction}
+                                        </p>
+                                    </div>
+                                </PanelCard>
                             );
                         })}
                     </div>
                 </div>
             </section>
 
-            {/* Agentic AI + HITL */}
-            <section id="agentic" className="border-b-2 border-ink py-20">
-                <div className="mx-auto max-w-6xl px-6">
-                    <div className="pixel-panel grid gap-8 p-8 sm:p-10 lg:grid-cols-2 lg:items-center">
-                        <div>
-                            <SectionLabel>Di balik layar</SectionLabel>
-                            <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
-                                AI menghitung. Kamu yang memutuskan.
-                            </h2>
-                            <p className="mt-4 text-sm leading-relaxed text-ink-muted sm:text-base">
-                                Agen memanggil fungsi Python sungguhan untuk menghitung kas kota, biaya hidup, dan
-                                risiko demo. Hasilnya ditahan backend sampai kamu kasih persetujuan.
-                            </p>
-                        </div>
+            {/* ---------- Agentic AI ---------- */}
+            <section id="agentic" className="border-b-2 border-ink bg-paper py-20">
+                <div className="mx-auto grid max-w-6xl gap-10 px-6 lg:grid-cols-2 lg:items-center">
+                    <div>
+                        <SectionHeading label="Agentic AI" title="AI menghitung. Kamu yang memutuskan." />
+                        <ul className="mt-6 space-y-4 text-ink-muted">
+                            <li>
+                                <span className="font-pixel uppercase text-ink">Tool calling.</span> Angka datang dari
+                                fungsi Python di backend, bukan dikarang model.
+                            </li>
+                            <li>
+                                <span className="font-pixel uppercase text-ink">Langkah terlihat.</span> Tiap langkah
+                                agen disimpan dan bisa kamu buka.
+                            </li>
+                            <li>
+                                <span className="font-pixel uppercase text-ink">Approval wajib.</span> Usulan berstatus{' '}
+                                <code className="font-mono text-sm text-ink">pending_approval</code>. Tanpa token yang
+                                benar, backend menolak.
+                            </li>
+                        </ul>
+                    </div>
 
-                        <div className="grid gap-4 sm:grid-cols-2">
-                            <div className="border-2 border-ink bg-paper p-5">
-                                <Scale className="h-5 w-5 text-terracotta" />
-                                <h3 className="mt-3 font-pixel text-lg uppercase">Tool calling</h3>
-                                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                                    Angka datang dari mesin ekonomi di FastAPI, bukan dikarang model.
-                                </p>
-                            </div>
-                            <div className="border-2 border-ink bg-paper p-5">
-                                <ShieldCheck className="h-5 w-5 text-terracotta" />
-                                <h3 className="mt-3 font-pixel text-lg uppercase">Approval gate</h3>
-                                <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                                    Status <code className="font-mono text-ink">pending_approval</code> sampai kamu
-                                    klik Approve. Token salah, ditolak.
-                                </p>
-                            </div>
+                    <PanelCard title="agent_logs · usulan #1" meta={<StatusBadge tone="pending">Menunggu</StatusBadge>}>
+                        <ol className="space-y-2 font-mono text-xs sm:text-sm">
+                            {AGENT_LOG.map((log) => (
+                                <li key={log.step} className="grid grid-cols-[2rem_7.5rem_1fr] gap-2">
+                                    <span className="text-ink-muted">{log.step}</span>
+                                    <span className="font-semibold text-terracotta">{log.type}</span>
+                                    <span className="break-words">{log.detail}</span>
+                                </li>
+                            ))}
+                        </ol>
+                        <div className="mt-5 flex gap-3 border-t-2 border-dashed border-ink pt-4">
+                            <Button to="/play" size="sm">Approve &amp; Terapkan</Button>
+                            <Button to="/play" variant="secondary" size="sm">Tolak</Button>
                         </div>
+                    </PanelCard>
+                </div>
+            </section>
+
+            {/* ---------- Press start ---------- */}
+            <section className="sunset-backdrop border-b-2 border-ink py-20">
+                <div className="mx-auto max-w-2xl px-6">
+                    <div className="pixel-panel p-8 text-center sm:p-10">
+                        <p className="font-pixel text-sm uppercase tracking-widest text-terracotta">▶ Press start</p>
+                        <h2 className="mt-3 font-pixel text-3xl font-bold uppercase leading-tight sm:text-4xl">
+                            Kas kota menipis. Anak kos mulai ngeluh.
+                        </h2>
+                        <p className="mt-4 text-ink-muted">Enam bulan. Kamu yang pegang kebijakannya.</p>
+                        <Button to="/play" size="lg" className="mt-8">
+                            ▶ Mulai Simulasi
+                        </Button>
                     </div>
                 </div>
             </section>
 
-            {/* Press Start */}
-            <section className="py-20 text-center">
-                <div className="mx-auto max-w-2xl px-6">
-                    <p className="font-pixel text-sm uppercase tracking-widest text-terracotta">▶ Press start</p>
-                    <h2 className="mt-3 font-pixel text-3xl font-bold uppercase sm:text-4xl">
-                        Kas kota menipis. Anak kos mulai ngeluh.
-                    </h2>
-                    <p className="mt-4 text-ink-muted">Coba enam bulan jadi pemerintah kota kampus.</p>
-                    <Link to="/play" className="pixel-btn pixel-btn-primary mt-8 px-8 py-4 text-lg">
-                        ▶ Mulai Simulasi
-                    </Link>
-                </div>
-            </section>
-
-            {/* Footer */}
-            <footer className="border-t-2 border-ink bg-ink py-6 text-center font-mono text-xs text-cream">
+            {/* ---------- Footer ---------- */}
+            <footer className="bg-ink py-6 text-center font-mono text-xs text-cream">
                 TheoTax · Agentic Era: Human-AI Collaboration in the Digital Economy
             </footer>
         </div>

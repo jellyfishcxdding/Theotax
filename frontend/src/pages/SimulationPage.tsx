@@ -1,23 +1,25 @@
-import { Link } from 'react-router-dom';
+import Button from '../components/ui/Button';
+import PanelCard from '../components/ui/PanelCard';
+import StatusBadge from '../components/ui/StatusBadge';
 
 export default function SimulationPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-cream px-6 text-ink">
-      <div className="pixel-panel w-full max-w-lg">
-        <div className="flex items-center justify-between border-b-2 border-ink bg-ink px-4 py-2 font-pixel text-xs uppercase tracking-wider text-cream">
-          <span>Kota Kampus</span>
-          <span className="font-mono">Bulan 1 / 6</span>
-        </div>
-        <div className="p-6">
-          <h1 className="font-pixel text-3xl uppercase">Simulasi belum dibuka</h1>
-          <p className="mt-3 text-sm leading-relaxed text-ink-muted">
-            Peta kota, tombol ganti POV, dan gerbang persetujuan sedang dibangun. Balik lagi sebentar.
-          </p>
-          <Link to="/" className="pixel-btn pixel-btn-secondary mt-6 px-5 py-2.5 text-sm">
-            ◀ Kembali
-          </Link>
-        </div>
-      </div>
+    <main className="sunset-backdrop flex min-h-screen items-center justify-center px-6 text-ink">
+      <PanelCard
+        title="Kota Kampus"
+        meta={<span className="font-mono">Bulan 1/6</span>}
+        className="w-full max-w-lg"
+        bodyClassName="p-6"
+      >
+        <StatusBadge tone="pending">Sedang dibangun</StatusBadge>
+        <h1 className="mt-4 font-pixel text-3xl font-bold uppercase">Simulasi belum dibuka</h1>
+        <p className="mt-3 text-sm leading-relaxed text-ink-muted">
+          Peta kota, tombol ganti POV, dan gerbang persetujuan masih dikerjakan. Balik lagi sebentar.
+        </p>
+        <Button to="/" variant="secondary" className="mt-6">
+          ◀ Kembali
+        </Button>
+      </PanelCard>
     </main>
   );
 }

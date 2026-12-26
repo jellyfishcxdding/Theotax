@@ -170,6 +170,10 @@ Tokens live in `frontend/src/index.css` (`@theme`) and are exposed as Tailwind u
 | Terracotta Dark | `#B83F28` | `bg-terracotta-dark` | Primary CTA hover |
 | Moss | `#3F7D4E` | `text-moss` | Surplus / approved / safe |
 | Mustard | `#E0A526` | `bg-mustard` | Pending HITL approval / inflation warning |
+| Sunset Top | `#E07A5F` | `sunset-backdrop` | Hero & CTA backdrop gradient (top) |
+| Sunset Bottom | `#F6C270` | `sunset-backdrop` | Hero & CTA backdrop gradient (bottom) |
+
+* **Backdrop pattern:** Sunset gradient band (`.sunset-backdrop`) with a cream `.pixel-panel` card on top, plus a pixel sun and ink skyline (`components/landing/PixelScenery.tsx`).
 
 ### Geometry Rules
 
@@ -182,7 +186,7 @@ Tokens live in `frontend/src/index.css` (`@theme`) and are exposed as Tailwind u
 
 * **Headings, nav, buttons, labels, tags:** `Pixelify Sans` (`font-pixel`), uppercase for headings/labels.
 * **Numbers, stats, *Kas Kota*, tax %, agent logs, code:** `IBM Plex Mono` (`font-mono`).
-* **Body paragraphs:** `IBM Plex Sans` (`font-sans`, default) for readability.
+* **Body paragraphs:** `Inter` (`font-sans`, default) for readability.
 
 ---
 
@@ -315,7 +319,7 @@ FRONTEND_ORIGIN=http://localhost:5173
 * **Tasks:**
   1. Verify `.gitignore` excludes `node_modules/`, `dist/`, `venv/`, `__pycache__/`, `.env`, and `*.db`.
   2. Configure Tailwind CSS in `frontend/` and install `react-router-dom`, `lucide-react`, and `phaser`.
-  3. Load `Pixelify Sans`, `IBM Plex Mono`, and `IBM Plex Sans` in `frontend/index.html`.
+  3. Load `Pixelify Sans`, `IBM Plex Mono`, and `Inter` in `frontend/index.html`.
   4. Set up `frontend/src/App.tsx` with routes `/` (`LandingPage`) and `/play` (`SimulationPage` placeholder).
   5. Generate `backend/requirements.txt` and `backend/.env.example` (Section 6), then create `backend/core/database.py` and `backend/models/db_models.py` (Section 5).
   6. Set up `backend/main.py` with CORS, automatic `init_db()` on startup, and `GET /health`.
@@ -327,7 +331,7 @@ FRONTEND_ORIGIN=http://localhost:5173
   1. Build reusable sharp-edged UI primitives (`Button`, `StatusBadge`, `PanelCard`, `DialogBox`) following Section 3 tokens.
   2. Implement `frontend/src/pages/LandingPage.tsx`:
      * **Top Nav:** Pixel `THEOTAX` wordmark, uppercase `font-pixel` links, terracotta pixel CTA.
-     * **Hero:** Cream surface, large `font-pixel` uppercase headline, terracotta `▶ MULAI SIMULASI` pixel button, and a pixel-window preview of city stats.
+     * **Hero:** Sunset backdrop with a cream pixel card, large `font-pixel` uppercase headline, terracotta `▶ MULAI SIMULASI` pixel button, pixel sun and skyline.
      * **ALIF-Style Dialog Strip:** Interactive RPG dialog box (`LANJUT ▶`) contrasting **POV Mahasiswa Kos** and **POV Pemerintah / Dewan Penasihat AI**.
      * **Dual-POV Showcase:** Side-by-side cards showing **POV Pemerintah** vs. **POV Mahasiswa**.
      * **Quest Log (4 Langkah Agentic AI)**, **World Map (4 Zona Kota)**, and **Press Start Footer CTA**.

@@ -10,9 +10,11 @@
   --color-terracotta-dark: #b83f28;
   --color-moss: #3f7d4e;
   --color-mustard: #e0a526;
+  --color-sunset-top: #e07a5f;
+  --color-sunset-bottom: #f6c270;
 
   --font-pixel: "Pixelify Sans", ui-monospace, monospace;
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   --shadow-pixel: 4px 4px 0px 0px #1c1917;
@@ -39,6 +41,15 @@
 }
 
 @layer components {
+  /* Sunset sky backdrop (no blur, no glow) */
+  .sunset-backdrop {
+    background-image: linear-gradient(
+      to bottom,
+      var(--color-sunset-top),
+      var(--color-sunset-bottom)
+    );
+  }
+
   /* Cream panel with 2px ink border + hard pixel shadow */
   .pixel-panel {
     background-color: var(--color-cream);
@@ -83,6 +94,11 @@
   .pixel-btn:active {
     transform: translate(4px, 4px);
     box-shadow: none;
+  }
+  .pixel-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+    transform: none;
   }
   .pixel-btn:focus-visible {
     outline: 2px dashed var(--color-terracotta);

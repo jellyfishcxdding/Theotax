@@ -369,9 +369,8 @@ export default function LandingPage() {
                             return (
                                 <PanelCard key={zone.name} bodyClassName="flex gap-4 p-5">
                                     <div
-                                        className={`flex h-14 w-14 shrink-0 items-center justify-center border-2 border-ink shadow-pixel-sm ${
-                                            isGov ? 'bg-ink text-cream' : 'bg-terracotta text-cream'
-                                        }`}
+                                        className={`flex h-14 w-14 shrink-0 items-center justify-center border-2 border-ink shadow-pixel-sm ${isGov ? 'bg-ink text-cream' : 'bg-terracotta text-cream'
+                                            }`}
                                     >
                                         <Icon className="h-6 w-6" />
                                     </div>

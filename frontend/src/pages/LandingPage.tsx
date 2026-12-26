@@ -245,19 +245,22 @@ export default function LandingPage() {
                                     <Landmark className="h-4 w-4" /> POV Pemerintah · Balai Kota
                                 </span>
                             }
-                            bodyClassName="flex h-full flex-col p-5"
+                            bodyClassName="flex flex-1 flex-col justify-between p-6"
                         >
-                            <div className="grid grid-cols-2 gap-3">
-                                {GOV_STATS.map((s) => (
-                                    <StatCell key={s.label} label={s.label} value={s.value} />
-                                ))}
+                            <div>
+                                <div className="grid grid-cols-2 gap-3">
+                                    {GOV_STATS.map((s) => (
+                                        <StatCell key={s.label} label={s.label} value={s.value} />
+                                    ))}
+                                </div>
+                                <ul className="mt-5 space-y-2 text-sm text-ink-muted">
+                                    <li>— Kasih target ke Dewan Penasihat AI</li>
+                                    <li>— Baca langkah dan hitungan agen</li>
+                                    <li>— Approve atau Tolak usulan kebijakan</li>
+                                </ul>
                             </div>
-                            <ul className="mt-5 space-y-2 text-sm text-ink-muted">
-                                <li>— Kasih target ke Dewan Penasihat AI</li>
-                                <li>— Baca langkah dan hitungan agen</li>
-                                <li>— Approve atau Tolak usulan kebijakan</li>
-                            </ul>
-                            <div className="mt-auto flex items-center justify-between border-t-2 border-dashed border-ink pt-4">
+
+                            <div className="mt-6 flex items-center justify-between border-t-2 border-dashed border-ink pt-4">
                                 <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
                                     Risiko demo
                                 </span>
@@ -281,39 +284,47 @@ export default function LandingPage() {
                                     <Wallet className="h-4 w-4" /> POV Mahasiswa · Dompet Bulanan
                                 </span>
                             }
-                            bodyClassName="flex h-full flex-col p-5"
+                            bodyClassName="flex flex-1 flex-col justify-between p-6"
                         >
-                            <div className="flex items-baseline justify-between">
-                                <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
-                                    Uang saku
-                                </span>
-                                <span className="font-mono text-2xl font-bold">Rp3.000.000</span>
+                            <div>
+                                <div className="flex items-baseline justify-between">
+                                    <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
+                                        Uang saku
+                                    </span>
+                                    <span className="font-mono text-2xl font-bold">Rp3.000.000</span>
+                                </div>
+
+                                {/* Segmented wallet bar */}
+                                <div className="mt-4 flex h-6 border-2 border-ink" role="img" aria-label="Pembagian uang saku bulanan">
+                                    {WALLET.map((w, i) => (
+                                        <div
+                                            key={w.label}
+                                            className={`${w.color} ${i < WALLET.length - 1 ? 'border-r-2 border-ink' : ''}`}
+                                            style={{ width: `${w.pct}%` }}
+                                        />
+                                    ))}
+                                </div>
+
+                                <ul className="mt-4 space-y-2 border-b-2 border-ink/15 pb-4">
+                                    {WALLET.map((w) => (
+                                        <li key={w.label} className="flex items-center justify-between text-sm">
+                                            <span className="flex items-center gap-2">
+                                                <span className={`h-3 w-3 border-2 border-ink ${w.color}`} />
+                                                {w.label}
+                                            </span>
+                                            <span className="font-mono font-semibold">{w.value}</span>
+                                        </li>
+                                    ))}
+                                </ul>
+
+                                <ul className="mt-4 space-y-2 text-sm text-ink-muted">
+                                    <li>— Pajak properti naik, sewa kos ikut melonjak</li>
+                                    <li>— PPN naik, jatah makan warteg makin mepet</li>
+                                    <li>— Uang saku habis lebih cepat, kampus rawan demo</li>
+                                </ul>
                             </div>
 
-                            {/* Segmented wallet bar */}
-                            <div className="mt-4 flex h-6 border-2 border-ink" role="img" aria-label="Pembagian uang saku bulanan">
-                                {WALLET.map((w, i) => (
-                                    <div
-                                        key={w.label}
-                                        className={`${w.color} ${i < WALLET.length - 1 ? 'border-r-2 border-ink' : ''}`}
-                                        style={{ width: `${w.pct}%` }}
-                                    />
-                                ))}
-                            </div>
-
-                            <ul className="mt-4 space-y-2">
-                                {WALLET.map((w) => (
-                                    <li key={w.label} className="flex items-center justify-between text-sm">
-                                        <span className="flex items-center gap-2">
-                                            <span className={`h-3 w-3 border-2 border-ink ${w.color}`} />
-                                            {w.label}
-                                        </span>
-                                        <span className="font-mono font-semibold">{w.value}</span>
-                                    </li>
-                                ))}
-                            </ul>
-
-                            <div className="mt-auto flex items-center justify-between border-t-2 border-dashed border-ink pt-4">
+                            <div className="mt-6 flex items-center justify-between border-t-2 border-dashed border-ink pt-4">
                                 <span className="font-pixel text-xs uppercase tracking-wider text-ink-muted">
                                     Kepuasan
                                 </span>

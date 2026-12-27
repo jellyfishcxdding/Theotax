@@ -21,6 +21,27 @@
   --shadow-pixel-sm: 2px 2px 0px 0px #1c1917;
 }
 
+/* Dark mode: remap the same tokens so the whole page flips at once. */
+.dark {
+  --color-cream: #1c1917;
+  --color-paper: #262220;
+  --color-ink: #faf7f0;
+  --color-ink-muted: #b8b0a3;
+  --color-terracotta: #e8674c;
+  --color-terracotta-dark: #d94e34;
+  --color-moss: #5aa06c;
+  --color-mustard: #e8b43f;
+  --color-sunset-top: #3a2a3f;
+  --color-sunset-bottom: #6b3d35;
+
+  --shadow-pixel: 4px 4px 0px 0px #000000;
+  --shadow-pixel-sm: 2px 2px 0px 0px #000000;
+}
+
+.dark .pixel-btn:hover {
+  box-shadow: 5px 5px 0px 0px #000000;
+}
+
 @layer base {
   html,
   body,
@@ -33,6 +54,11 @@
     background-color: var(--color-cream);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    color-scheme: light;
+  }
+
+  .dark body {
+    color-scheme: dark;
   }
 
   canvas {

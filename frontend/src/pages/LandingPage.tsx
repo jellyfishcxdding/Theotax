@@ -11,6 +11,7 @@ import Button from '../components/ui/Button';
 import DialogBox from '../components/ui/DialogBox';
 import PanelCard from '../components/ui/PanelCard';
 import StatusBadge from '../components/ui/StatusBadge';
+import ThemeToggle from '../components/ui/ThemeToggle';
 import type { DialogLine } from '../components/ui/types';
 import { PixelSkyline, PixelSun } from '../components/landing/PixelScenery';
 
@@ -181,9 +182,12 @@ export default function LandingPage() {
                         ))}
                     </nav>
 
-                    <Button to="/play" size="sm" className="sm:px-4 sm:py-2 sm:text-sm">
-                        ▶ Mulai Simulasi
-                    </Button>
+                    <div className="flex items-center gap-3">
+                        <ThemeToggle />
+                        <Button to="/play" size="sm" className="sm:px-4 sm:py-2 sm:text-sm">
+                            ▶ Mulai Simulasi
+                        </Button>
+                    </div>
                 </div>
             </header>
 

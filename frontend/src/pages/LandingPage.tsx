@@ -30,7 +30,7 @@ const DIALOG_LINES: DialogLine[] = [
   {
     speaker: 'Dewan Penasihat AI',
     pov: 'government',
-    text: 'Kas kota menipis. Opsinya cuma tiga: naikkan PPN, naikkan pajak kos, atau pangkas subsidi.',
+    text: 'Kas daerah bulan ini seret. Opsinya cuma naikkan PPN, naikkan pajak kos, atau kurangi subsidi.',
   },
   {
     speaker: 'Rara, anak kos',
@@ -65,51 +65,51 @@ const TOWN_ZONES = [
     coord: '(8,8)',
     pov: 'government' as const,
     icon: Landmark,
-    note: 'Pusat kebijakan PPN, pajak kos, dan subsidi bulanan.',
+    note: 'Pusat keputusan PPN, pajak kos, dan subsidi bulanan.',
   },
   {
     name: 'Kampus Utama',
     coord: '(11,8)',
     pov: 'student' as const,
     icon: GraduationCap,
-    note: 'Titik kumpul mahasiswa saat risiko demo naik di atas 60%.',
+    note: 'Anak BEM mulai kumpul di sini begitu risiko demo lewat 60%.',
   },
   {
     name: 'Klaster Kosan Melati',
     coord: '(6,8)',
     pov: 'student' as const,
     icon: Home,
-    note: 'Tempat tinggal awal di POV Mahasiswa (bisa pindah kos).',
+    note: 'Kosan awalmu kalau main jadi mahasiswa. Bisa pindah ke kos lain.',
   },
   {
     name: 'Sentra Warteg Kampus',
     coord: '(12,10)',
     pov: 'student' as const,
     icon: Store,
-    note: 'Harga nasi dan omzet UMKM ikut bergerak saat PPN berubah.',
+    note: 'Harga nasi telur dan omzet warung ikut goyang tiap PPN berubah.',
   },
 ];
 
 const TURN_STEPS = [
   {
     step: '01',
-    title: 'Bangun atau atur strategi',
-    desc: 'Wali Kota membangun jalan, kosan, UMKM, atau fasilitas publik di peta 20×20. Mahasiswa mengatur makan, part-time, atau pindah kos.',
+    title: 'Atur kota atau isi dompet',
+    desc: 'Sebagai Wali Kota, bangun jalan, kosan, atau UMKM di peta 20×20. Sebagai mahasiswa, pilih pola makan, part-time, atau pindah kos.',
   },
   {
     step: '02',
-    title: 'Lihat dampak kebijakan',
-    desc: 'Setiap perubahan PPN, pajak kos, dan subsidi dihitung langsung ke kas kota, biaya hidup, dan kepuasan warga.',
+    title: 'Cek hitungan bulan ini',
+    desc: 'Setiap geseran PPN, pajak kos, dan subsidi langsung memengaruhi kas kota, harga makan, dan sewa kos.',
   },
   {
     step: '03',
-    title: 'Ambil keputusan tiap bulan',
-    desc: 'Kebijakan tidak jalan sendiri. Kamu yang menyetujui langkah pemerintah atau memilih respons warga (termasuk aksi bebas).',
+    title: 'Ambil keputusan',
+    desc: 'Tidak ada kebijakan yang jalan sendiri. Kamu yang menyetujui langkah kota atau meresponsnya sebagai warga, termasuk mengetik aksi bebas.',
   },
   {
     step: '04',
-    title: 'Masuk bulan berikutnya',
-    desc: 'Kota bereaksi di peta. Jaga kas tetap positif dan risiko demo terkendali sampai bulan keenam.',
+    title: 'Lanjut ke bulan berikutnya',
+    desc: 'Peta bereaksi sesuai pilihanmu. Jaga kas daerah atau tabunganmu sampai akhir Bulan 6.',
   },
 ];
 
@@ -164,14 +164,14 @@ export default function LandingPage() {
           <div className="relative z-10 mx-auto max-w-6xl px-4 pb-36 pt-14 sm:px-6 sm:pb-44 sm:pt-20">
             <div className="pixel-panel mx-auto max-w-3xl p-6 text-center sm:p-10">
               <h1 className="font-pixel text-4xl font-bold uppercase leading-[1.06] sm:text-6xl lg:text-7xl">
-                Atur pajak kota.
+                Pegang kas kota,
                 <br />
-                <span className="text-terracotta">Rasakan dampaknya.</span>
+                <span className="text-terracotta">atau bertahan di kosan.</span>
               </h1>
 
               <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-ink-muted sm:text-lg">
-                Simulasi Kota Kampus 20×20 selama enam bulan. Pegang kas daerah
-                sebagai Wali Kota, atau bertahan hidup sebagai anak kos.
+                Simulasi pajak di Kota Kampus selama enam bulan. Naikkan PPN satu
+                persen saja, harga nasi warteg dan emosi anak kos langsung ikut naik.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center justify-center gap-3 sm:gap-4">
@@ -179,7 +179,7 @@ export default function LandingPage() {
                   Mulai Simulasi
                 </Button>
                 <Button href="#pov" variant="secondary" size="lg" className="min-h-[48px]">
-                  Bandingkan 2 Peran
+                  Lihat 2 Peran
                 </Button>
               </div>
             </div>
@@ -200,10 +200,10 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="max-w-2xl">
               <h2 className="font-pixel text-3xl font-bold uppercase leading-tight sm:text-4xl">
-                Satu keputusan, dua sisi yang kena
+                Satu pajak, dua dompet berbeda
               </h2>
               <p className="mt-2.5 text-sm leading-relaxed text-ink-muted sm:text-base">
-                Angka di bawah ini adalah kondisi awal Kota Kampus di Bulan 1.
+                Ini angka awal Kota Kampus saat kamu mulai di Bulan 1.
               </p>
             </div>
 
@@ -235,7 +235,7 @@ export default function LandingPage() {
                   <ul className="mt-4 space-y-2 text-sm text-ink-muted">
                     <li>Bangun jalan, kosan, UMKM, dan taman di grid 20×20.</li>
                     <li>Geser tarif PPN, pajak kos, dan subsidi bulanan.</li>
-                    <li>Kalah kalau kas habis atau demo menembus 85%.</li>
+                    <li>Permainan berhenti kalau kas Rp0 atau risiko demo tembus 85%.</li>
                   </ul>
                 </div>
 
@@ -303,7 +303,7 @@ export default function LandingPage() {
                   <ul className="mt-4 space-y-2 text-sm text-ink-muted">
                     <li>Atur pola makan, kerja part-time, atau pindah kos.</li>
                     <li>Pilih petisi, demo, komunitas, atau ketik aksimu sendiri.</li>
-                    <li>Kalah kalau tabungan minus atau well-being turun ke 10.</li>
+                    <li>Tabungan minus atau well-being jatuh ke 10 berarti kamu gugur.</li>
                   </ul>
                 </div>
 
@@ -393,10 +393,10 @@ export default function LandingPage() {
           <div className="mx-auto max-w-2xl px-4 sm:px-6">
             <div className="pixel-panel p-6 text-center sm:p-10">
               <h2 className="font-pixel text-3xl font-bold uppercase leading-tight sm:text-4xl">
-                Kas kota menipis. Anak kos mulai ngeluh.
+                Bulan 1 sudah jalan. Mau pegang Balai Kota atau jadi anak kos?
               </h2>
               <p className="mt-3 text-sm text-ink-muted sm:text-base">
-                Pilih peranmu dan lihat apakah kamu bisa bertahan enam bulan.
+                Pilih peranmu dan coba bertahan sampai akhir Bulan 6.
               </p>
               <Button to="/play" size="lg" className="mt-7 min-h-[48px]">
                 Mulai Simulasi
@@ -409,9 +409,9 @@ export default function LandingPage() {
       {/* ---------- Footer ---------- */}
       <footer className="bg-ink py-6 text-cream">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 font-mono text-xs sm:px-6">
-          <span>THEOTAX · Kota Kampus (Grid 20×20)</span>
+          <span>THEOTAX · Kota Kampus (20×20)</span>
           <a href="/play" className="underline underline-offset-4 hover:text-mustard">
-            Buka /play
+            Buka simulasi
           </a>
         </div>
       </footer>

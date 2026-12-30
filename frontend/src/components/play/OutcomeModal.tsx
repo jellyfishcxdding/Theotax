@@ -1,4 +1,5 @@
 import {
+  MAX_TURNS,
   type GameStatus,
   type MonthlyOutcome,
   type RoleMode,
@@ -32,9 +33,9 @@ function getStatusMeta(
   switch (status) {
     case 'term_complete':
       return {
-        title: 'Selesai · Bulan 6 Tercapai!',
+        title: `Selesai · Bulan ${MAX_TURNS} Tercapai!`,
         tone: 'safe',
-        subtitle: 'Selamat! Kamu berhasil menyelesaikan 6 bulan fiskal di Kota Kampus.',
+        subtitle: `Selamat! Kamu berhasil menuntaskan ${MAX_TURNS} bulan fiskal di Kota Kampus.`,
       };
     case 'game_over_bankrupt':
       return {
@@ -84,25 +85,34 @@ export default function OutcomeModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-ink/65 p-3 sm:p-4 select-text"
       role="dialog"
       aria-modal="true"
     >
-      <div className="pixel-panel w-full max-w-xl">
-        <div className="flex items-center justify-between gap-2 border-b-2 border-ink bg-ink px-4 py-2.5 text-cream">
-          <span className="font-pixel text-sm uppercase tracking-wider">
-            {isFinished ? meta.title : `Kabar Kota · Bulan ${outcome.turn_completed}`}
-          </span>
-          <StatusBadge tone={meta.tone}>
+      <div className="pixel-panel flex max-h-[90dvh] w-full max-w-xl flex-col">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b-2 border-ink bg-ink px-4 py-2.5 text-cream">
+          <span className="font-pixel text-xs uppercase tracking-wider sm:text-sm">
             {isFinished
-              ? status === 'term_complete'
-                ? 'MENANG'
-                : 'KALAH'
-              : `Bulan ${outcome.turn_completed}`}
-          </StatusBadge>
+              ? meta.title
+              : `AI World Director · Bulan ${outcome.turn_completed}`}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {outcome.mode && (
+              <StatusBadge tone={outcome.mode === 'gemini' ? 'safe' : 'neutral'}>
+                {outcome.mode === 'gemini' ? 'Gemini 2.5' : 'Fallback'}
+              </StatusBadge>
+            )}
+            <StatusBadge tone={meta.tone}>
+              {isFinished
+                ? status === 'term_complete'
+                  ? 'MENANG'
+                  : 'KALAH'
+                : `Bulan ${outcome.turn_completed}`}
+            </StatusBadge>
+          </div>
         </div>
 
-        <div className="space-y-4 p-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
           <div>
             <h3 className="font-pixel text-lg font-bold uppercase leading-snug text-ink">
               {outcome.headline}
@@ -117,7 +127,6 @@ export default function OutcomeModal({
             )}
           </div>
 
-          {/* Numeric Deltas */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {role === 'government' ? (
               <>
@@ -208,11 +217,10 @@ export default function OutcomeModal({
             )}
           </div>
 
-          {/* Cluster Reactions */}
           {outcome.cluster_effects.length > 0 && (
             <div className="border-t-2 border-dashed border-ink pt-3">
               <p className="font-pixel text-[11px] uppercase tracking-wider text-ink-muted">
-                Reaksi Klaster Kota
+                Reaksi Klaster di Peta 20×20
               </p>
               <div className="mt-2 space-y-2">
                 {outcome.cluster_effects.map((eff) => (
@@ -220,7 +228,7 @@ export default function OutcomeModal({
                     key={eff.cluster_id}
                     className="flex items-start justify-between gap-2 border-2 border-ink bg-paper px-3 py-2 text-xs"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-semibold text-ink">{eff.name}</p>
                       <p className="italic text-ink-muted">“{eff.resident_quote}”</p>
                     </div>
@@ -236,7 +244,13 @@ export default function OutcomeModal({
             </div>
           )}
 
-          {/* End-of-term score & badges */}
+          {!isFinished && outcome.next_hitl_prompt && (
+            <div className="border-2 border-ink bg-mustard/30 px-3 py-2 text-xs text-ink">
+              <span className="font-pixel uppercase">Situasi Berikutnya: </span>
+              {outcome.next_hitl_prompt}
+            </div>
+          )}
+
           {isFinished && (
             <div className="border-t-2 border-dashed border-ink pt-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -258,36 +272,35 @@ export default function OutcomeModal({
               )}
             </div>
           )}
+        </div>
 
-          {/* Actions */}
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
-            {isFinished ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onSwitchRole}
-                  className="pixel-btn pixel-btn-secondary px-4 py-2 text-xs"
-                >
-                  Ganti Peran
-                </button>
-                <button
-                  type="button"
-                  onClick={onRestart}
-                  className="pixel-btn pixel-btn-primary px-4 py-2 text-xs"
-                >
-                  ↻ Main Lagi
-                </button>
-              </>
-            ) : (
+        <div className="flex shrink-0 flex-wrap justify-end gap-2 border-t-2 border-ink bg-paper px-4 py-3">
+          {isFinished ? (
+            <>
               <button
                 type="button"
-                onClick={onContinue}
-                className="pixel-btn pixel-btn-primary px-5 py-2 text-xs"
+                onClick={onSwitchRole}
+                className="pixel-btn pixel-btn-secondary min-h-[44px] px-4 py-2 text-xs"
               >
-                Lanjut ke Bulan {outcome.turn_completed + 1} ▶
+                Ganti Peran
               </button>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={onRestart}
+                className="pixel-btn pixel-btn-primary min-h-[44px] px-4 py-2 text-xs"
+              >
+                Main Lagi
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={onContinue}
+              className="pixel-btn pixel-btn-primary min-h-[44px] px-5 py-2 text-xs"
+            >
+              Lanjut ke Bulan {outcome.turn_completed + 1}
+            </button>
+          )}
         </div>
       </div>
     </div>

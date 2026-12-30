@@ -29,6 +29,8 @@ export type GameStatus =
   | 'game_over_broke'
   | 'game_over_burnout';
 
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH';
+
 export interface CityState {
   turn: number;
   treasury: number;
@@ -71,6 +73,9 @@ export interface CivilianState {
   custom_action_text?: string;
   last_policy_headline: string;
   last_outcome_narrative: string;
+  pending_vat_rate?: number | null;
+  pending_property_tax_rate?: number | null;
+  pending_subsidy_allocation?: number | null;
 }
 
 export interface ClusterEffectSummary {
@@ -94,10 +99,76 @@ export interface MonthlyOutcome {
   savings_delta: number;
   well_being_delta: number;
   cluster_effects: ClusterEffectSummary[];
+  next_hitl_prompt?: string;
+  mode?: 'gemini' | 'fallback';
 }
 
+export interface ReasoningStep {
+  step_number: number;
+  step_type: 'DECOMPOSE' | 'TOOL_CALL' | 'TOOL_RESULT' | 'PROPOSAL';
+  tool_name?: string | null;
+  detail: Record<string, unknown>;
+}
+
+export interface ProposedCitySnapshot {
+  treasury: number;
+  vat_rate: number;
+  property_tax_rate: number;
+  subsidy_allocation: number;
+  student_kos_cost: number;
+  student_food_cost: number;
+  student_living_cost: number;
+  student_happiness: number;
+  protest_risk: number;
+  risk_level?: RiskLevel;
+  balance_score?: number;
+  treasury_delta?: number;
+}
+
+export interface PolicyProposalPayload {
+  proposal_id: string;
+  approval_token: string;
+  status: 'pending_approval';
+  mode: 'gemini' | 'fallback';
+  user_goal: string;
+  current_state: CityState;
+  proposed_state: ProposedCitySnapshot;
+  risk_level: RiskLevel;
+  ai_summary: string;
+  reasoning_steps: ReasoningStep[];
+  is_local_only?: boolean;
+}
+
+export interface JudgePreset {
+  id: 'safe' | 'high_risk' | 'pro_student';
+  shortLabel: string;
+  badgeTone: 'safe' | 'danger' | 'pending';
+  goal: string;
+}
+
+export const JUDGE_MODE_PRESETS: readonly JudgePreset[] = [
+  {
+    id: 'safe',
+    shortLabel: 'Aman & Seimbang',
+    badgeTone: 'safe',
+    goal: 'Jaga surplus kas kota secara bertahap tanpa memicu lonjakan sewa kos atau demo mahasiswa.',
+  },
+  {
+    id: 'high_risk',
+    shortLabel: 'High-Risk Pajak',
+    badgeTone: 'danger',
+    goal: 'Genjot kas daerah secara agresif lewat kenaikan pajak tinggi dan pemangkasan subsidi untuk ekspansi kota.',
+  },
+  {
+    id: 'pro_student',
+    shortLabel: 'Pro-Mahasiswa',
+    badgeTone: 'pending',
+    goal: 'Pro-mahasiswa: turunkan pajak kos serta PPN dan tambah subsidi bulanan agar biaya hidup turun.',
+  },
+];
+
 export const GRID_SIZE = 20;
-export const MAX_TURNS = 6;
+export const MAX_TURNS = 12;
 export const DEFAULT_HOME_CLUSTER_ID = 'tile_6_8';
 export const MOVE_KOS_FEE = 250; // ribu Rp
 
@@ -150,16 +221,11 @@ export const INITIAL_CIVILIAN_STATE: CivilianState = {
     'Bulan 1 di Kota Kampus. PPN 11%, pajak kos 5%, subsidi Rp150 jt/bulan.',
   last_outcome_narrative:
     'Kamu baru pindah ke Klaster Kosan Melati dengan uang saku Rp3.000.000/bulan.',
+  pending_vat_rate: 11.0,
+  pending_property_tax_rate: 5.5,
+  pending_subsidy_allocation: 160.0,
 };
 
-/**
- * Turn-1 20x20 starting city layout mirroring backend/engine/world_grid.py (Phase 4):
- * - Main arterial road along row 9 (cols 4..15) + cross-road at col 9 (rows 7..11)
- * - Balai Kota (8,8), Kampus Utama (11,8)
- * - 2 Kosan Lv.1 clusters: Melati (6,8) [RUMAHMU] & Cempaka (6,10)
- * - 2 UMKM Lv.1 clusters: Sentra Warteg (12,10) & Warung Kopi (10,11)
- * Total starting population: 68.
- */
 export function createInitialClusters(): ClusterUnit[] {
   const clusters: ClusterUnit[] = [];
   const roadSet = new Set<string>();

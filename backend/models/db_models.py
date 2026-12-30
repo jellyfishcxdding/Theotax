@@ -17,10 +17,13 @@ class GameSession(Base):
     __tablename__ = "game_sessions"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    user_id = Column(String, nullable=True, index=True)               # Supabase Auth user UUID (NULL in Guest/Judge Mode)
+    guest_session_id = Column(String, nullable=True, index=True)      # Browser guest_session_id for Guest Mode
     city_name = Column(String, nullable=False, default="Kota Kampus")
     role = Column(String, nullable=False, default="government")       # government | civilian
     game_mode = Column(String, nullable=False, default="campaign")    # campaign (12 bln) | sandbox
     status = Column(String, nullable=False, default="active")         # active | term_complete | game_over_*
+    hitl_phase = Column(String, nullable=False, default="ready")      # ready | pending_approval | pending_decision
     current_turn = Column(Integer, nullable=False, default=1)
     balance_score = Column(Float, nullable=False, default=75.0)
     badges_json = Column(Text, nullable=False, default="[]")

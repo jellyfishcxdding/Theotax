@@ -48,6 +48,9 @@ class CivilianStateSchema(BaseModel):
     custom_action_text: Optional[str] = None
     last_policy_headline: str = ""
     last_outcome_narrative: str = ""
+    pending_vat_rate: Optional[float] = None
+    pending_property_tax_rate: Optional[float] = None
+    pending_subsidy_allocation: Optional[float] = None
 
 
 class BuildActionRequest(BaseModel):

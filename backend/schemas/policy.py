@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field
 
 from engine.constants import CAMPAIGN_MAX_TURNS, CivicAction, GameMode, GameStatus, MealPlan, RoleMode, WorkMode
 from schemas.outcome import SimulationOutcomeSchema
@@ -26,14 +26,20 @@ class SessionStartRequest(BaseModel):
     role: RoleMode = RoleMode.GOVERNMENT
     game_mode: GameMode = GameMode.CAMPAIGN
     city_name: str = Field(default="Kota Kampus", min_length=1, max_length=60)
+    user_id: Optional[str] = Field(default=None, max_length=128)
+    guest_session_id: Optional[str] = Field(default=None, max_length=128)
 
 
 class SessionStateResponse(BaseModel):
     session_id: str
+    user_id: Optional[str] = None
+    guest_session_id: Optional[str] = None
+    is_guest: bool = True
     city_name: str
     role: RoleMode
     game_mode: GameMode
     status: GameStatus
+    hitl_phase: str = "ready"
     current_turn: int
     max_turns: Optional[int] = CAMPAIGN_MAX_TURNS
     balance_score: float
@@ -73,6 +79,8 @@ class AgentProposeResponse(BaseModel):
     approval_token: str
     status: Literal["pending_approval"] = "pending_approval"
     mode: Literal["gemini", "fallback"]
+    user_goal: str = ""
+    current_state: Dict[str, Any] = Field(default_factory=dict)
     proposed_state: Dict[str, Any]
     risk_level: Literal["LOW", "MEDIUM", "HIGH"]
     ai_summary: str
@@ -86,7 +94,9 @@ class PolicyApproveRequest(BaseModel):
 
 class PolicyApproveResponse(BaseModel):
     status: Literal["approved"] = "approved"
+    mode: Literal["gemini", "fallback"] = "fallback"
     game_status: GameStatus
+    hitl_phase: str = "ready"
     current_turn: int
     balance_score: float
     badges: List[str]
@@ -110,15 +120,23 @@ class PolicyRejectResponse(BaseModel):
 
 
 class CivilianRespondRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     session_id: str
     meal_plan: MealPlan = MealPlan.NORMAL
     work_mode: WorkMode = WorkMode.KULIAH
     civic_action: CivicAction = CivicAction.NONE
-    custom_action_text: Optional[str] = Field(default=None, max_length=400)
+    custom_action_text: Optional[str] = Field(
+        default=None,
+        max_length=400,
+        validation_alias=AliasChoices("custom_action_text", "customActionText"),
+    )
 
 
 class CivilianRespondResponse(BaseModel):
+    mode: Literal["gemini", "fallback"] = "fallback"
     game_status: GameStatus
+    hitl_phase: str = "pending_decision"
     current_turn: int
     balance_score: float
     badges: List[str]

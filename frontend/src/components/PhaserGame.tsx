@@ -11,6 +11,7 @@ interface PhaserGameProps {
   selectedTool?: BuildTool;
   onClusterHover?: (payload: HoverPayload) => void;
   onTileClick?: (col: number, row: number) => void;
+  onSceneReady?: (scene: CityScene) => void;
   className?: string;
 }
 
@@ -22,19 +23,12 @@ export default function PhaserGame({
   selectedTool = 'INSPECT',
   onClusterHover,
   onTileClick,
+  onSceneReady,
   className = '',
 }: PhaserGameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
-  const latestPropsRef = useRef<{
-    cityState: CityState;
-    activePov: ActivePOV;
-    clusters?: ClusterUnit[];
-    homeClusterId?: string;
-    selectedTool: BuildTool;
-    onClusterHover?: (payload: HoverPayload) => void;
-    onTileClick?: (col: number, row: number) => void;
-  }>({
+  const latestPropsRef = useRef({
     cityState,
     activePov,
     clusters,
@@ -42,6 +36,7 @@ export default function PhaserGame({
     selectedTool,
     onClusterHover,
     onTileClick,
+    onSceneReady,
   });
 
   useEffect(() => {
@@ -53,16 +48,25 @@ export default function PhaserGame({
       selectedTool,
       onClusterHover,
       onTileClick,
+      onSceneReady,
     };
-  }, [cityState, activePov, clusters, homeClusterId, selectedTool, onClusterHover, onTileClick]);
+  }, [
+    cityState,
+    activePov,
+    clusters,
+    homeClusterId,
+    selectedTool,
+    onClusterHover,
+    onTileClick,
+    onSceneReady,
+  ]);
 
-  // Mount Phaser 3 instance once; destroy cleanly on unmount
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const initialWidth = Math.max(320, container.clientWidth || 680);
-    const initialHeight = Math.max(360, container.clientHeight || 480);
+    const initialWidth = Math.max(320, container.clientWidth || window.innerWidth);
+    const initialHeight = Math.max(360, container.clientHeight || window.innerHeight);
 
     const cityScene = new CityScene();
 
@@ -71,13 +75,16 @@ export default function PhaserGame({
       parent: container,
       width: initialWidth,
       height: initialHeight,
-      backgroundColor: '#F1EBDD',
+      backgroundColor: '#E5DFC5',
       pixelArt: true,
       antialias: false,
       roundPixels: true,
       banner: false,
-      audio: {
-        noAudio: true,
+      audio: { noAudio: true },
+      input: {
+        keyboard: {
+          capture: [],
+        },
       },
       scene: [cityScene],
     });
@@ -97,12 +104,12 @@ export default function PhaserGame({
           latest.clusters,
           latest.homeClusterId,
         );
+        latest.onSceneReady?.(scene);
       }
     };
 
     game.events.once(Phaser.Core.Events.READY, syncLatestState);
 
-    // Web-games performance rule: pause game loop when browser tab is hidden
     const handleVisibilityChange = () => {
       if (document.hidden) {
         game.loop.sleep();
@@ -113,16 +120,6 @@ export default function PhaserGame({
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    // Web-games audio rule: resume WebAudio context on first user pointer gesture if enabled
-    const unlockAudioOnGesture = () => {
-      const soundManager = game.sound as Phaser.Sound.WebAudioSoundManager;
-      if (soundManager && 'context' in soundManager && soundManager.context?.state === 'suspended') {
-        void soundManager.context.resume();
-      }
-    };
-    container.addEventListener('pointerdown', unlockAudioOnGesture, { once: true });
-
-    // Responsive canvas sizing without recreating Phaser instance
     const resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry || !gameRef.current) return;
@@ -140,13 +137,11 @@ export default function PhaserGame({
     return () => {
       resizeObserver.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      container.removeEventListener('pointerdown', unlockAudioOnGesture);
       gameRef.current = null;
       game.destroy(true);
     };
   }, []);
 
-  // Push state & POV updates directly into the running CityScene
   useEffect(() => {
     const game = gameRef.current;
     if (!game) return;
@@ -162,8 +157,8 @@ export default function PhaserGame({
   return (
     <div
       ref={containerRef}
-      className={`relative h-[460px] w-full overflow-hidden bg-paper sm:h-[510px] ${className}`.trim()}
-      aria-label="Peta isometrik Kota Kampus"
+      className={`h-full w-full overflow-hidden bg-[#E5DFC5] ${className}`.trim()}
+      aria-label="Peta isometrik Kota Kampus 20x20"
     />
   );
 }

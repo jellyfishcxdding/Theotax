@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import LandingPage from './pages/LandingPage';
 
 const SimulationPage = lazy(() => import('./pages/SimulationPage'));
@@ -9,7 +9,7 @@ export default function App() {
     <BrowserRouter>
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center bg-cream font-pixel text-sm uppercase tracking-wider text-ink">
+          <div className="flex min-h-dvh items-center justify-center bg-cream font-pixel text-sm uppercase tracking-wider text-ink">
             Memuat Kota Kampus...
           </div>
         }
@@ -17,6 +17,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LandingPage />} />
           <Route path="/play" element={<SimulationPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

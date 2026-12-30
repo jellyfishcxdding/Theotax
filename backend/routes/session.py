@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from agents.world_director import generate_monthly_gov_announcement
 from core.database import get_db
 from engine.constants import (
     CAMPAIGN_MAX_TURNS,
@@ -136,10 +137,14 @@ def build_session_response(
 
     return SessionStateResponse(
         session_id=session.id,
+        user_id=session.user_id,
+        guest_session_id=session.guest_session_id,
+        is_guest=not bool(session.user_id),
         city_name=session.city_name,
         role=RoleMode(session.role or RoleMode.GOVERNMENT.value),
         game_mode=game_mode,
         status=GameStatus(session.status or GameStatus.ACTIVE.value),
+        hitl_phase=session.hitl_phase or ("pending_decision" if session.role == RoleMode.CIVILIAN.value else "ready"),
         current_turn=session.current_turn,
         max_turns=max_turns,
         balance_score=session.balance_score,
@@ -157,7 +162,8 @@ def start_session(
     db: Session = Depends(get_db),
 ) -> SessionStateResponse:
     """Create a new 12-month Campaign (or Sandbox) session for either Government or Civilian POV,
-    seed the 20x20 starting city and Turn-1 CityState snapshot, and persist to SQLite."""
+    seed the 20x20 starting city and Turn-1 CityState snapshot, and persist to DB
+    (supports both authenticated `user_id` and Guest/Judge Mode `user_id=None` + `guest_session_id`)."""
     req = payload or SessionStartRequest()
     initial_world = create_initial_world()
     initial_civ = dict(INITIAL_CIVILIAN_STATE)
@@ -166,11 +172,30 @@ def start_session(
         INITIAL_CITY_STATE["student_happiness"],
     )
 
+    hitl_phase = "ready"
+    if req.role == RoleMode.CIVILIAN:
+        hitl_phase = "pending_decision"
+        ann = generate_monthly_gov_announcement(
+            INITIAL_CITY_STATE,
+            initial_world["clusters"],
+            next_turn=1,
+        )
+        initial_civ["pending_vat_rate"] = ann["vat_rate"]
+        initial_civ["pending_property_tax_rate"] = ann["property_tax_rate"]
+        initial_civ["pending_subsidy_allocation"] = ann["subsidy_allocation"]
+        initial_civ["last_policy_headline"] = ann["headline"]
+
+    clean_user_id = (req.user_id or "").strip() or None
+    clean_guest_id = (req.guest_session_id or "").strip() or None
+
     session = GameSession(
+        user_id=clean_user_id,
+        guest_session_id=clean_guest_id,
         city_name=req.city_name,
         role=req.role.value,
         game_mode=req.game_mode.value,
         status=GameStatus.ACTIVE.value,
+        hitl_phase=hitl_phase,
         current_turn=1,
         balance_score=initial_score,
         badges_json="[]",

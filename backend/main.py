@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import settings
 from core.database import init_db
+from routes.agent_hitl import router as agent_hitl_router
 from routes.session import router as session_router
 
 
@@ -20,7 +21,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(
     title="TheoTax API",
     description="Dual-POV 20x20 Isometric City & Living Fiscal Simulation Backend",
-    version="0.4.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
@@ -43,6 +44,7 @@ app.add_middleware(
 )
 
 app.include_router(session_router)
+app.include_router(agent_hitl_router)
 
 
 @app.get("/health")

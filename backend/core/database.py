@@ -7,22 +7,30 @@ from sqlalchemy.orm import Session, declarative_base, sessionmaker
 
 from core.config import settings
 
+# Normalize postgres:// to postgresql:// for SQLAlchemy 2.x compatibility (e.g. Supabase pooler URLs)
+_raw_db_url = settings.DATABASE_URL.strip()
+if _raw_db_url.startswith("postgres://"):
+    _raw_db_url = "postgresql://" + _raw_db_url[len("postgres://") :]
+
 connect_args = (
     {"check_same_thread": False}
-    if settings.DATABASE_URL.startswith("sqlite")
+    if _raw_db_url.startswith("sqlite")
     else {}
 )
 
-engine = create_engine(settings.DATABASE_URL, connect_args=connect_args)
+engine = create_engine(_raw_db_url, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-# Additive column migrations so pre-Phase-4 theotax.db upgrades in place with zero errors.
+# Additive column migrations so pre-Phase-4/5 theotax.db or Postgres tables upgrade in place with zero errors.
 _COLUMN_MIGRATIONS: Dict[str, Tuple[Tuple[str, str], ...]] = {
     "game_sessions": (
+        ("user_id", "TEXT"),
+        ("guest_session_id", "TEXT"),
         ("role", "TEXT NOT NULL DEFAULT 'government'"),
         ("game_mode", "TEXT NOT NULL DEFAULT 'campaign'"),
         ("status", "TEXT NOT NULL DEFAULT 'active'"),
+        ("hitl_phase", "TEXT NOT NULL DEFAULT 'ready'"),
         ("world_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("civilian_json", "TEXT NOT NULL DEFAULT '{}'"),
         ("narrative_history_json", "TEXT NOT NULL DEFAULT '[]'"),

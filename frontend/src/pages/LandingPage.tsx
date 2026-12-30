@@ -116,7 +116,6 @@ const TURN_STEPS = [
 export default function LandingPage() {
   return (
     <div className="min-h-screen bg-cream text-ink selection:bg-terracotta selection:text-cream">
-      {/* ---------- Top nav ---------- */}
       <header className="sticky top-0 z-50 border-b-2 border-ink bg-cream">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <a
@@ -154,7 +153,6 @@ export default function LandingPage() {
       </header>
 
       <main>
-        {/* ---------- Hero (game title screen) ---------- */}
         <section
           id="top"
           className="sunset-backdrop relative overflow-hidden border-b-2 border-ink"
@@ -188,14 +186,12 @@ export default function LandingPage() {
           <PixelSkyline className="pointer-events-none absolute inset-x-0 bottom-0 h-28 w-full sm:h-40" />
         </section>
 
-        {/* ---------- In-game dialog strip ---------- */}
         <section className="border-b-2 border-ink bg-paper py-12 sm:py-16">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <DialogBox lines={DIALOG_LINES} />
           </div>
         </section>
 
-        {/* ---------- Dual-POV showcase ---------- */}
         <section id="pov" className="border-b-2 border-ink py-14 sm:py-20">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="max-w-2xl">
@@ -208,7 +204,6 @@ export default function LandingPage() {
             </div>
 
             <div className="mt-8 grid items-stretch gap-5 lg:grid-cols-[1fr_auto_1fr]">
-              {/* Government */}
               <PanelCard
                 title={
                   <span className="flex items-center gap-2">
@@ -253,7 +248,6 @@ export default function LandingPage() {
                 </span>
               </div>
 
-              {/* Civilians / Student */}
               <PanelCard
                 title={
                   <span className="flex items-center gap-2">
@@ -318,10 +312,8 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ---------- Asymmetric Map + Turn Loop ---------- */}
         <section id="peta" className="border-b-2 border-ink bg-paper py-14 sm:py-20">
           <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
-            {/* Real 20x20 zones as tight bordered rows */}
             <div>
               <h2 className="font-pixel text-3xl font-bold uppercase leading-tight sm:text-4xl">
                 Peta 20×20 Kota Kampus
@@ -362,7 +354,6 @@ export default function LandingPage() {
               </div>
             </div>
 
-            {/* Compact turn loop */}
             <div id="alur" className="scroll-mt-20">
               <h2 className="font-pixel text-3xl font-bold uppercase leading-tight sm:text-4xl">
                 Alur tiap bulan
@@ -388,7 +379,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ---------- Final CTA ---------- */}
         <section className="sunset-backdrop border-b-2 border-ink py-14 sm:py-20">
           <div className="mx-auto max-w-2xl px-4 sm:px-6">
             <div className="pixel-panel p-6 text-center sm:p-10">
@@ -406,7 +396,6 @@ export default function LandingPage() {
         </section>
       </main>
 
-      {/* ---------- Footer ---------- */}
       <footer className="bg-ink py-6 text-cream">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 font-mono text-xs sm:px-6">
           <span>THEOTAX · Kota Kampus (20×20)</span>

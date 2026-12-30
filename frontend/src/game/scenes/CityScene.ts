@@ -16,33 +16,53 @@ const TILE_WIDTH = 64;
 const TILE_HEIGHT = 32;
 const HALF_W = TILE_WIDTH / 2;
 const HALF_H = TILE_HEIGHT / 2;
-const SLAB_DEPTH = 14;
-const MIN_ZOOM = 0.6;
-const MAX_ZOOM = 1.8;
+const SLAB_DEPTH = 18;
+const MIN_ZOOM = 0.65;
+const MAX_ZOOM = 1.9;
 const PAN_SPEED = 420;
 
-/** Warm pixel-art palette matching frontend/src/index.css */
+/** Cozy TheoTown / Harvest Moon palette */
 const PALETTE = {
-  ink: 0x1c1917,
+  ink: 0x2c221e,
   cream: 0xfaf7f0,
+  woodTan: 0xe8d8b9,
   paper: 0xf1ebdd,
-  paperShade: 0xdcd3be,
+  paperShade: 0xd9cdb4,
   terracotta: 0xd94e34,
-  terracottaDark: 0xb83f28,
-  moss: 0x3f7d4e,
-  mossDark: 0x2d5c39,
+  terracottaDark: 0xb23b24,
+  moss: 0x4b8753,
+  mossDark: 0x35643c,
+  mossBright: 0x6ca868,
   mustard: 0xe0a526,
-  mustardDark: 0xb88418,
-  grassLight: 0xd9e4c3,
-  grassAlt: 0xcfdcb6,
-  earthLeft: 0xa3957c,
-  earthRight: 0x857861,
-  road: 0x8c857b,
-  roadMarking: 0xf1ebdd,
-  slateRoof: 0x475569,
-  slateRoofDark: 0x334155,
-  windowLit: 0xf6c270,
-  water: 0x7db4c8,
+  mustardDark: 0xb47f16,
+  // Warm textured meadow grass tones
+  grassA: 0xc8d99a,
+  grassB: 0xbfd190,
+  grassC: 0xcfdca1,
+  grassTuft: 0x9bb36b,
+  flowerA: 0xf6c270,
+  flowerB: 0xfaf7f0,
+  flowerC: 0xe87d65,
+  // Island cliff earth
+  earthLeft: 0xa48966,
+  earthRight: 0x826b4e,
+  earthDeep: 0x66523a,
+  // Road & sidewalk
+  sidewalk: 0xd8cebc,
+  road: 0x6f6a63,
+  roadDark: 0x5c5751,
+  roadMarking: 0xfaf3df,
+  // Architectural tones
+  slateRoof: 0x4a5568,
+  slateRoofDark: 0x343d4d,
+  brick: 0xc76d50,
+  brickDark: 0xa2523a,
+  windowLit: 0xffe094,
+  windowGlow: 0xffc857,
+  water: 0x6eaec4,
+  waterHighlight: 0xa4d7e6,
+  rock: 0x8e8b82,
+  rockDark: 0x6c6961,
 } as const;
 
 interface IsoBoxColors {
@@ -51,36 +71,103 @@ interface IsoBoxColors {
   right: number;
 }
 
-interface LabelEntry {
-  clusterId: string;
-  col: number;
-  row: number;
-  container: Phaser.GameObjects.Container;
-  bg: Phaser.GameObjects.Rectangle;
-  titleText: Phaser.GameObjects.Text;
-  subText: Phaser.GameObjects.Text;
-  alertContainer: Phaser.GameObjects.Container;
-  alertBg: Phaser.GameObjects.Rectangle;
-  alertText: Phaser.GameObjects.Text;
-}
-
 export interface HoverPayload {
   cluster: ClusterUnit | null;
   screenX: number;
   screenY: number;
 }
 
-/** Deterministic decorative tree positions on the outer 20x20 grid (never blocking roads/clusters). */
-const DECOR_TREES: ReadonlySet<string> = new Set([
-  '1,1', '2,3', '3,1', '5,2', '7,1', '12,2', '15,1', '17,2', '18,4',
-  '1,6', '2,8', '1,13', '3,15', '2,17', '5,17', '8,16', '11,17',
-  '14,16', '17,15', '18,12', '17,8', '16,5', '14,4', '18,18', '0,10',
-  '4,13', '13,13', '15,12', '7,5', '10,5',
-]);
+interface AmbientWalker {
+  col: number;
+  row: number;
+  dirCol: number;
+  dirRow: number;
+  speed: number;
+  color: number;
+  isVehicle: boolean;
+  progress: number;
+}
 
-function isPovFocus(type: ClusterUnit['type'], pov: ActivePOV): boolean {
-  if (pov === 'government') return type === 'GOV';
-  return type === 'CAMPUS' || type === 'RESIDENTIAL' || type === 'COMMERCIAL';
+interface FloatingIndicator {
+  x: number;
+  y: number;
+  textObj: Phaser.GameObjects.Text;
+  life: number;
+  maxLife: number;
+}
+
+interface DecorItem {
+  kind: 'pine' | 'oak' | 'bush' | 'rock' | 'flowers';
+  col: number;
+  row: number;
+}
+
+/** Varied deterministic foliage & props around the 20x20 island edges. */
+const DECOR_ITEMS: readonly DecorItem[] = [
+  { kind: 'pine', col: 1, row: 1 },
+  { kind: 'oak', col: 2, row: 2 },
+  { kind: 'bush', col: 3, row: 1 },
+  { kind: 'pine', col: 5, row: 2 },
+  { kind: 'flowers', col: 6, row: 3 },
+  { kind: 'oak', col: 7, row: 1 },
+  { kind: 'pine', col: 12, row: 2 },
+  { kind: 'rock', col: 13, row: 3 },
+  { kind: 'oak', col: 15, row: 1 },
+  { kind: 'pine', col: 17, row: 2 },
+  { kind: 'pine', col: 18, row: 4 },
+  { kind: 'bush', col: 16, row: 5 },
+  { kind: 'oak', col: 14, row: 4 },
+  { kind: 'flowers', col: 13, row: 6 },
+  { kind: 'pine', col: 1, row: 6 },
+  { kind: 'oak', col: 2, row: 8 },
+  { kind: 'bush', col: 2, row: 11 },
+  { kind: 'pine', col: 1, row: 13 },
+  { kind: 'flowers', col: 4, row: 12 },
+  { kind: 'oak', col: 3, row: 15 },
+  { kind: 'pine', col: 2, row: 17 },
+  { kind: 'rock', col: 4, row: 16 },
+  { kind: 'oak', col: 5, row: 17 },
+  { kind: 'pine', col: 8, row: 16 },
+  { kind: 'flowers', col: 9, row: 15 },
+  { kind: 'oak', col: 11, row: 17 },
+  { kind: 'pine', col: 14, row: 16 },
+  { kind: 'bush', col: 15, row: 14 },
+  { kind: 'oak', col: 17, row: 15 },
+  { kind: 'pine', col: 18, row: 12 },
+  { kind: 'oak', col: 17, row: 8 },
+  { kind: 'pine', col: 18, row: 18 },
+  { kind: 'rock', col: 0, row: 10 },
+  { kind: 'bush', col: 4, row: 13 },
+  { kind: 'oak', col: 13, row: 13 },
+  { kind: 'flowers', col: 15, row: 12 },
+  { kind: 'pine', col: 7, row: 5 },
+  { kind: 'oak', col: 10, row: 5 },
+  { kind: 'flowers', col: 7, row: 12 },
+  { kind: 'bush', col: 12, row: 5 },
+  { kind: 'pine', col: 0, row: 3 },
+  { kind: 'oak', col: 19, row: 7 },
+  { kind: 'pine', col: 19, row: 15 },
+];
+
+const DECOR_BY_COORD = new Map<string, DecorItem>(
+  DECOR_ITEMS.map((item) => [`${item.col},${item.row}`, item]),
+);
+
+function isTypingInFormField(): boolean {
+  const active = document.activeElement;
+  if (!active) return false;
+  const tag = active.tagName.toUpperCase();
+  return (
+    tag === 'INPUT' ||
+    tag === 'TEXTAREA' ||
+    tag === 'SELECT' ||
+    active.getAttribute('contenteditable') === 'true'
+  );
+}
+
+function tileHash(col: number, row: number): number {
+  const n = Math.sin(col * 127.1 + row * 311.7) * 43758.5453;
+  return n - Math.floor(n);
 }
 
 export class CityScene extends Phaser.Scene {
@@ -101,8 +188,8 @@ export class CityScene extends Phaser.Scene {
   private groundGraphics!: Phaser.GameObjects.Graphics;
   private pulseGraphics!: Phaser.GameObjects.Graphics;
   private buildingGraphics!: Phaser.GameObjects.Graphics;
-  private labelsLayer!: Phaser.GameObjects.Container;
-  private labelEntries = new Map<string, LabelEntry>();
+  private ambientGraphics!: Phaser.GameObjects.Graphics;
+  private markerLayer!: Phaser.GameObjects.Container;
 
   private pulsePhase = 0;
   private isDragging = false;
@@ -111,6 +198,9 @@ export class CityScene extends Phaser.Scene {
   private dragStartY = 0;
   private camStartX = 0;
   private camStartY = 0;
+
+  private walkers: AmbientWalker[] = [];
+  private indicators: FloatingIndicator[] = [];
 
   private keys!: {
     W: Phaser.Input.Keyboard.Key;
@@ -121,6 +211,18 @@ export class CityScene extends Phaser.Scene {
     LEFT: Phaser.Input.Keyboard.Key;
     DOWN: Phaser.Input.Keyboard.Key;
     RIGHT: Phaser.Input.Keyboard.Key;
+  };
+
+  private handleFocusIn = () => {
+    if (this.input.keyboard) {
+      this.input.keyboard.enabled = !isTypingInFormField();
+    }
+  };
+
+  private handleFocusOut = () => {
+    if (this.input.keyboard) {
+      this.input.keyboard.enabled = !isTypingInFormField();
+    }
   };
 
   constructor() {
@@ -152,52 +254,78 @@ export class CityScene extends Phaser.Scene {
     this.selectedTool = tool;
   }
 
+  public spawnIndicator(col: number, row: number, text: string, color = '#35643C'): void {
+    if (!this.isCreated) return;
+    const { x, y } = this.projectIso(col, row);
+    const label = this.add
+      .text(x, y - 34, text, {
+        fontFamily: '"Pixelify Sans", monospace',
+        fontSize: '12px',
+        color,
+        stroke: '#FAF7F0',
+        strokeThickness: 3,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(400);
+
+    this.indicators.push({
+      x,
+      y: y - 34,
+      textObj: label,
+      life: 0,
+      maxLife: 1100,
+    });
+  }
+
   public create(): void {
-    this.cameras.main.setBackgroundColor('#F1EBDD');
+    // Cozy warm sunlit sky/meadow canvas surround
+    this.cameras.main.setBackgroundColor('#E5DFC5');
     this.computeOrigin();
 
     this.groundGraphics = this.add.graphics().setDepth(10);
     this.pulseGraphics = this.add.graphics().setDepth(20);
     this.buildingGraphics = this.add.graphics().setDepth(40);
-    this.labelsLayer = this.add.container(0, 0).setDepth(200);
+    this.ambientGraphics = this.add.graphics().setDepth(120);
+    this.markerLayer = this.add.container(0, 0).setDepth(220);
 
-    // Center camera on the active town center (around tile 9.5, 9.5)
-    const center = this.projectIso(9.5, 9.5);
-    this.cameras.main.centerOn(center.x, center.y - 16);
-    this.cameras.main.setZoom(1.0);
+    const center = this.projectIso(9.5, 9.2);
+    this.cameras.main.centerOn(center.x, center.y - 8);
+    this.cameras.main.setZoom(1.12);
 
     this.setupCameraControls();
+    this.seedAmbientLife();
+
+    document.addEventListener('focusin', this.handleFocusIn);
+    document.addEventListener('focusout', this.handleFocusOut);
 
     this.scale.on('resize', this.handleResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off('resize', this.handleResize, this);
+      document.removeEventListener('focusin', this.handleFocusIn);
+      document.removeEventListener('focusout', this.handleFocusOut);
     });
 
     this.isCreated = true;
-    this.rebuildClusterLabels();
     this.redrawAllLayers();
   }
 
   public override update(_time: number, delta: number): void {
     if (!this.isCreated) return;
 
-    this.pulsePhase = (this.pulsePhase + delta * 0.0045) % (Math.PI * 2);
+    this.pulsePhase = (this.pulsePhase + delta * 0.004) % (Math.PI * 2);
     this.handleKeyboardPan(delta);
+    this.updateAmbientLife(delta);
+    this.updateFloatingIndicators(delta);
     this.drawPulseLayer();
   }
 
-  /**
-   * Updates all 20x20 isometric visuals in-place without recreating the Phaser instance.
-   */
   public updateCityVisuals(
     state: CityState,
     activePov: ActivePOV,
     clusters?: ClusterUnit[],
     homeClusterId?: string,
   ): void {
-    const prevPov = this.activePov;
-    const prevTurn = this.currentState.turn;
-
     this.currentState = { ...state };
     this.activePov = activePov;
     if (clusters) {
@@ -210,19 +338,14 @@ export class CityScene extends Phaser.Scene {
 
     if (!this.isCreated) return;
 
-    this.rebuildClusterLabels();
     this.redrawAllLayers();
-
-    if (prevPov !== activePov || prevTurn !== state.turn) {
-      this.animateActiveLabels();
-    }
   }
 
   public resetCamera(): void {
     if (!this.isCreated) return;
-    const center = this.projectIso(9.5, 9.5);
-    this.cameras.main.setZoom(1.0);
-    this.cameras.main.centerOn(center.x, center.y - 16);
+    const center = this.projectIso(9.5, 9.2);
+    this.cameras.main.setZoom(1.12);
+    this.cameras.main.centerOn(center.x, center.y - 8);
   }
 
   private rebuildClusterMap(): void {
@@ -232,14 +355,92 @@ export class CityScene extends Phaser.Scene {
     }
   }
 
-  /** Exact isometric projection formula from Section 2C */
+  private seedAmbientLife(): void {
+    this.walkers = [
+      // Vehicles cruising along main arterial road (row 9)
+      { col: 4, row: 9, dirCol: 1, dirRow: 0, speed: 1.5, color: PALETTE.terracotta, isVehicle: true, progress: 0 },
+      { col: 14, row: 9, dirCol: -1, dirRow: 0, speed: 1.2, color: PALETTE.mustard, isVehicle: true, progress: 0.4 },
+      { col: 9, row: 7, dirCol: 0, dirRow: 1, speed: 1.0, color: 0x4b87a8, isVehicle: true, progress: 0.2 },
+      // Tiny strolling citizens around campus/kosan/UMKM
+      { col: 6, row: 9, dirCol: 1, dirRow: 0, speed: 0.45, color: PALETTE.terracotta, isVehicle: false, progress: 0.1 },
+      { col: 11, row: 9, dirCol: -1, dirRow: 0, speed: 0.38, color: PALETTE.moss, isVehicle: false, progress: 0.5 },
+      { col: 9, row: 10, dirCol: 0, dirRow: -1, speed: 0.35, color: PALETTE.mustard, isVehicle: false, progress: 0.7 },
+      { col: 12, row: 9, dirCol: -1, dirRow: 0, speed: 0.42, color: 0x6b5b95, isVehicle: false, progress: 0.3 },
+    ];
+  }
+
+  private updateAmbientLife(delta: number): void {
+    const dt = delta / 1000;
+    const g = this.ambientGraphics;
+    g.clear();
+
+    for (const w of this.walkers) {
+      w.progress += w.speed * dt;
+      if (w.progress >= 1) {
+        w.progress -= 1;
+        const nextCol = w.col + w.dirCol;
+        const nextRow = w.row + w.dirRow;
+        if (this.clusterMap.get(`${nextCol},${nextRow}`)?.type === 'ROAD') {
+          w.col = nextCol;
+          w.row = nextRow;
+        } else {
+          // Turn around at dead ends
+          w.dirCol = -w.dirCol;
+          w.dirRow = -w.dirRow;
+        }
+      }
+
+      const drawCol = w.col + w.dirCol * w.progress;
+      const drawRow = w.row + w.dirRow * w.progress;
+      const laneOffset = w.isVehicle ? (w.dirCol > 0 || w.dirRow > 0 ? 4 : -4) : (w.dirCol > 0 ? 7 : -7);
+      const { x, y } = this.projectIso(drawCol, drawRow);
+
+      if (w.isVehicle) {
+        // Cozy miniature vehicle / angkot
+        g.fillStyle(PALETTE.ink, 0.3);
+        g.fillRect(x - 5, y + laneOffset - 1, 10, 4);
+        g.fillStyle(w.color, 1);
+        g.fillRect(x - 5, y + laneOffset - 5, 10, 6);
+        g.lineStyle(1, PALETTE.ink, 1);
+        g.strokeRect(x - 5, y + laneOffset - 5, 10, 6);
+        // Roof highlight
+        g.fillStyle(PALETTE.cream, 0.9);
+        g.fillRect(x - 3, y + laneOffset - 6, 6, 3);
+      } else {
+        // Tiny strolling pixel citizen with bobbing step
+        const bob = Math.abs(Math.sin(w.progress * Math.PI * 2)) * 2;
+        g.fillStyle(PALETTE.ink, 0.25);
+        g.fillRect(x - 2, y + laneOffset, 4, 2);
+        g.fillStyle(w.color, 1);
+        g.fillRect(x - 2, y + laneOffset - 5 - bob, 4, 5);
+        g.fillStyle(0xf5d0a9, 1);
+        g.fillRect(x - 1.5, y + laneOffset - 8 - bob, 3, 3);
+        g.lineStyle(1, PALETTE.ink, 0.85);
+        g.strokeRect(x - 2, y + laneOffset - 8 - bob, 4, 8);
+      }
+    }
+  }
+
+  private updateFloatingIndicators(delta: number): void {
+    for (let i = this.indicators.length - 1; i >= 0; i--) {
+      const ind = this.indicators[i];
+      ind.life += delta;
+      const t = ind.life / ind.maxLife;
+      ind.textObj.setPosition(ind.x, ind.y - t * 28);
+      ind.textObj.setAlpha(Math.max(0, 1 - t));
+      if (ind.life >= ind.maxLife) {
+        ind.textObj.destroy();
+        this.indicators.splice(i, 1);
+      }
+    }
+  }
+
   private projectIso(col: number, row: number): { x: number; y: number } {
     const screenX = this.originX + (col - row) * HALF_W;
     const screenY = this.originY + (col + row) * HALF_H;
     return { x: Math.round(screenX), y: Math.round(screenY) };
   }
 
-  /** Inverse isometric projection from world coordinates to (col, row) */
   private worldToTile(wx: number, wy: number): { col: number; row: number } | null {
     const dx = wx - this.originX;
     const dy = wy - this.originY;
@@ -261,16 +462,22 @@ export class CityScene extends Phaser.Scene {
 
   private setupCameraControls(): void {
     if (this.input.keyboard) {
-      this.keys = this.input.keyboard.addKeys({
-        W: Phaser.Input.Keyboard.KeyCodes.W,
-        A: Phaser.Input.Keyboard.KeyCodes.A,
-        S: Phaser.Input.Keyboard.KeyCodes.S,
-        D: Phaser.Input.Keyboard.KeyCodes.D,
-        UP: Phaser.Input.Keyboard.KeyCodes.UP,
-        LEFT: Phaser.Input.Keyboard.KeyCodes.LEFT,
-        DOWN: Phaser.Input.Keyboard.KeyCodes.DOWN,
-        RIGHT: Phaser.Input.Keyboard.KeyCodes.RIGHT,
-      }) as typeof this.keys;
+      // Pass enableCapture=false so Phaser never intercepts keys while typing in form fields.
+      this.keys = this.input.keyboard.addKeys(
+        {
+          W: Phaser.Input.Keyboard.KeyCodes.W,
+          A: Phaser.Input.Keyboard.KeyCodes.A,
+          S: Phaser.Input.Keyboard.KeyCodes.S,
+          D: Phaser.Input.Keyboard.KeyCodes.D,
+          UP: Phaser.Input.Keyboard.KeyCodes.UP,
+          LEFT: Phaser.Input.Keyboard.KeyCodes.LEFT,
+          DOWN: Phaser.Input.Keyboard.KeyCodes.DOWN,
+          RIGHT: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+        },
+        false,
+      ) as typeof this.keys;
+      this.input.keyboard.clearCaptures();
+      this.input.keyboard.enabled = !isTypingInFormField();
     }
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
@@ -306,8 +513,7 @@ export class CityScene extends Phaser.Scene {
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
       const tile = this.worldToTile(worldPt.x, worldPt.y);
       const prev = this.hoveredTile;
-      const changed =
-        prev?.col !== tile?.col || prev?.row !== tile?.row;
+      const changed = prev?.col !== tile?.col || prev?.row !== tile?.row;
 
       this.hoveredTile = tile;
 
@@ -360,15 +566,7 @@ export class CityScene extends Phaser.Scene {
   }
 
   private handleKeyboardPan(delta: number): void {
-    if (!this.keys) return;
-    // Ignore WASD while user is typing in an input/textarea
-    const active = document.activeElement;
-    if (
-      active &&
-      (active.tagName === 'INPUT' ||
-        active.tagName === 'TEXTAREA' ||
-        active.getAttribute('contenteditable') === 'true')
-    ) {
+    if (!this.keys || !this.input.keyboard?.enabled || isTypingInFormField()) {
       return;
     }
 
@@ -390,9 +588,9 @@ export class CityScene extends Phaser.Scene {
 
   private clampCameraScroll(): void {
     const cam = this.cameras.main;
-    const center = this.projectIso(9.5, 9.5);
-    const maxOffsetX = (GRID_SIZE * TILE_WIDTH) / 2 + 120;
-    const maxOffsetY = (GRID_SIZE * TILE_HEIGHT) / 2 + 120;
+    const center = this.projectIso(9.5, 9.2);
+    const maxOffsetX = (GRID_SIZE * TILE_WIDTH) / 2 + 160;
+    const maxOffsetY = (GRID_SIZE * TILE_HEIGHT) / 2 + 160;
     const targetX = cam.scrollX + cam.width / 2;
     const targetY = cam.scrollY + cam.height / 2;
     const clampedX = Phaser.Math.Clamp(targetX, center.x - maxOffsetX, center.x + maxOffsetX);
@@ -401,92 +599,10 @@ export class CityScene extends Phaser.Scene {
     cam.scrollY = clampedY - cam.height / 2;
   }
 
-  private rebuildClusterLabels(): void {
-    this.labelsLayer.removeAll(true);
-    this.labelEntries.clear();
-
-    const labeledTypes = new Set<ClusterUnit['type']>([
-      'GOV',
-      'CAMPUS',
-      'RESIDENTIAL',
-      'COMMERCIAL',
-      'PUBLIC',
-    ]);
-
-    for (const c of this.clusters) {
-      if (!labeledTypes.has(c.type)) continue;
-
-      const { x, y } = this.projectIso(c.col, c.row);
-      const roofOffset =
-        c.type === 'GOV' || c.type === 'CAMPUS'
-          ? 56
-          : c.type === 'RESIDENTIAL'
-            ? 42 + (c.level - 1) * 10
-            : 36 + (c.level - 1) * 8;
-
-      const shortTitle =
-        c.name.length > 18 ? `${c.name.slice(0, 17)}…` : c.name;
-
-      const bg = this.add
-        .rectangle(0, 0, Math.max(96, shortTitle.length * 6.8 + 16), 24, PALETTE.cream)
-        .setStrokeStyle(2, PALETTE.ink);
-
-      const titleText = this.add
-        .text(0, -4, shortTitle.toUpperCase(), {
-          fontFamily: '"Pixelify Sans", monospace',
-          fontSize: '10px',
-          color: '#1C1917',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5, 0.5);
-
-      const subText = this.add
-        .text(0, 6, `Lv.${c.level} (${c.col},${c.row})`, {
-          fontFamily: '"IBM Plex Mono", monospace',
-          fontSize: '8px',
-          color: '#57534E',
-        })
-        .setOrigin(0.5, 0.5);
-
-      const container = this.add.container(x, y - roofOffset, [bg, titleText, subText]);
-
-      const alertBg = this.add
-        .rectangle(0, 0, 88, 16, PALETTE.terracotta)
-        .setStrokeStyle(2, PALETTE.ink);
-
-      const alertText = this.add
-        .text(0, 0, '', {
-          fontFamily: '"Pixelify Sans", monospace',
-          fontSize: '9px',
-          color: '#FAF7F0',
-          fontStyle: 'bold',
-        })
-        .setOrigin(0.5, 0.5);
-
-      const alertContainer = this.add
-        .container(x, y - roofOffset - 21, [alertBg, alertText])
-        .setVisible(false);
-
-      this.labelsLayer.add([container, alertContainer]);
-      this.labelEntries.set(c.id, {
-        clusterId: c.id,
-        col: c.col,
-        row: c.row,
-        container,
-        bg,
-        titleText,
-        subText,
-        alertContainer,
-        alertBg,
-        alertText,
-      });
-    }
-  }
-
   private redrawAllLayers(): void {
     this.drawGroundGrid();
     this.drawBuildingsAndProps();
-    this.updateOverlayLabelsAndBadges();
+    this.rebuildMinimalMarkers();
     this.drawPulseLayer();
   }
 
@@ -498,47 +614,96 @@ export class CityScene extends Phaser.Scene {
       for (let col = 0; col < GRID_SIZE; col++) {
         const { x, y } = this.projectIso(col, row);
         const cluster = this.clusterMap.get(`${col},${row}`);
+        const h = tileHash(col, row);
 
         let fillColor: number =
-          (col + row) % 2 === 0 ? PALETTE.grassLight : PALETTE.grassAlt;
+          (col + row) % 2 === 0
+            ? h > 0.6
+              ? PALETTE.grassC
+              : PALETTE.grassA
+            : PALETTE.grassB;
 
         if (cluster) {
           if (cluster.type === 'ROAD') {
-            fillColor = PALETTE.road;
+            fillColor = PALETTE.sidewalk;
           } else if (cluster.type === 'PUBLIC') {
-            fillColor = 0xc5d8a8;
+            fillColor = 0xb9d193;
           } else {
             fillColor = this.getClusterPadColor(cluster);
           }
         }
 
-        this.drawDiamond(g, x, y, HALF_W, HALF_H, fillColor, PALETTE.ink, 1);
+        // Subtle meadow grid line instead of heavy black borders
+        this.drawDiamond(
+          g,
+          x,
+          y,
+          HALF_W,
+          HALF_H,
+          fillColor,
+          cluster ? PALETTE.ink : 0x99ab72,
+          cluster ? 1.5 : 0.8,
+          cluster ? 0.85 : 0.35,
+        );
 
-        // Road dashed markings
+        // Textured grass tufts on empty meadow tiles
+        if (!cluster && h > 0.48) {
+          const tx = x + Math.round((h - 0.72) * 26);
+          const ty = y + Math.round((tileHash(row, col) - 0.5) * 10);
+          g.fillStyle(PALETTE.grassTuft, 0.7);
+          g.fillRect(tx, ty, 2, 2);
+          g.fillRect(tx + 3, ty - 1, 2, 2);
+        }
+
+        // Asphalt road inset inside warm stone sidewalk
         if (cluster?.type === 'ROAD') {
+          this.drawDiamond(
+            g,
+            x,
+            y,
+            HALF_W - 4,
+            HALF_H - 2,
+            (col + row) % 2 === 0 ? PALETTE.road : PALETTE.roadDark,
+            PALETTE.ink,
+            1,
+            0.35,
+          );
           const hasLeftRight =
             this.clusterMap.get(`${col - 1},${row}`)?.type === 'ROAD' ||
             this.clusterMap.get(`${col + 1},${row}`)?.type === 'ROAD';
-          g.lineStyle(2, PALETTE.roadMarking, 0.8);
+          g.lineStyle(2, PALETTE.roadMarking, 0.85);
           if (hasLeftRight) {
-            g.strokeLineShape(new Phaser.Geom.Line(x - 9, y - 4, x + 9, y + 4));
+            g.strokeLineShape(new Phaser.Geom.Line(x - 8, y - 4, x + 8, y + 4));
           } else {
-            g.strokeLineShape(new Phaser.Geom.Line(x + 9, y - 4, x - 9, y + 4));
+            g.strokeLineShape(new Phaser.Geom.Line(x + 8, y - 4, x - 8, y + 4));
           }
         }
 
-        // Front 3D earth slab along edges of the 20x20 island
+        // Layered earthy cliff edge along front of 20x20 island
         if (row === GRID_SIZE - 1) {
           this.fillQuad(
             g,
             [
               { x: x - HALF_W, y },
               { x, y: y + HALF_H },
+              { x, y: y + HALF_H + 6 },
+              { x: x - HALF_W, y: y + 6 },
+            ],
+            PALETTE.grassTuft,
+            PALETTE.ink,
+            1,
+          );
+          this.fillQuad(
+            g,
+            [
+              { x: x - HALF_W, y: y + 6 },
+              { x, y: y + HALF_H + 6 },
               { x, y: y + HALF_H + SLAB_DEPTH },
               { x: x - HALF_W, y: y + SLAB_DEPTH },
             ],
             PALETTE.earthLeft,
             PALETTE.ink,
+            1,
           );
         }
         if (col === GRID_SIZE - 1) {
@@ -547,11 +712,24 @@ export class CityScene extends Phaser.Scene {
             [
               { x, y: y + HALF_H },
               { x: x + HALF_W, y },
+              { x: x + HALF_W, y: y + 6 },
+              { x, y: y + HALF_H + 6 },
+            ],
+            PALETTE.mossDark,
+            PALETTE.ink,
+            1,
+          );
+          this.fillQuad(
+            g,
+            [
+              { x, y: y + HALF_H + 6 },
+              { x: x + HALF_W, y: y + 6 },
               { x: x + HALF_W, y: y + SLAB_DEPTH },
               { x, y: y + HALF_H + SLAB_DEPTH },
             ],
             PALETTE.earthRight,
             PALETTE.ink,
+            1,
           );
         }
       }
@@ -561,15 +739,15 @@ export class CityScene extends Phaser.Scene {
   private getClusterPadColor(cluster: ClusterUnit): number {
     const s = this.currentState;
     if (cluster.type === 'RESIDENTIAL' && s.student_kos_cost > 1400) {
-      return s.student_kos_cost > 1520 ? 0xf5c2b8 : 0xf7df9c;
+      return s.student_kos_cost > 1520 ? 0xf3bdb2 : 0xf6dca0;
     }
     if (cluster.type === 'CAMPUS' && s.protest_risk >= 60) {
-      return 0xf5c2b8;
+      return 0xf3bdb2;
     }
     if (cluster.type === 'COMMERCIAL' && s.treasury >= 1300 && s.protest_risk < 40) {
-      return 0xc2e0c9;
+      return 0xc3e0be;
     }
-    return PALETTE.cream;
+    return PALETTE.sidewalk;
   }
 
   private drawPulseLayer(): void {
@@ -579,7 +757,7 @@ export class CityScene extends Phaser.Scene {
     const wave = (Math.sin(this.pulsePhase) + 1) / 2;
     const s = this.currentState;
 
-    // Hover & build placement preview outline
+    // Hover & placement preview outline
     if (this.hoveredTile) {
       const { x, y } = this.projectIso(this.hoveredTile.col, this.hoveredTile.row);
       const existing = this.clusterMap.get(
@@ -587,7 +765,7 @@ export class CityScene extends Phaser.Scene {
       );
 
       let previewColor: number = PALETTE.ink;
-      let fillAlpha = 0;
+      let fillAlpha = 0.14;
 
       if (this.activePov === 'government' && this.selectedTool !== 'INSPECT') {
         const canAfford = this.currentState.treasury >= TOOL_COSTS[this.selectedTool];
@@ -596,90 +774,50 @@ export class CityScene extends Phaser.Scene {
             ? Boolean(existing) && !PROTECTED_ZONE_TYPES.has(existing!.type) && canAfford
             : !existing && canAfford;
         previewColor = valid ? PALETTE.moss : PALETTE.terracotta;
-        fillAlpha = 0.28;
+        fillAlpha = 0.3;
       } else if (
         this.activePov === 'student' &&
         existing?.type === 'RESIDENTIAL' &&
         existing.id !== this.homeClusterId
       ) {
         previewColor = PALETTE.mustard;
-        fillAlpha = 0.25;
+        fillAlpha = 0.3;
       }
 
-      if (fillAlpha > 0) {
-        g.fillStyle(previewColor, fillAlpha);
-        g.fillPoints(
-          [
-            { x, y: y - HALF_H },
-            { x: x + HALF_W, y },
-            { x, y: y + HALF_H },
-            { x: x - HALF_W, y },
-          ],
-          true,
-        );
-      }
+      g.fillStyle(previewColor, fillAlpha);
+      g.fillPoints(
+        [
+          { x, y: y - HALF_H },
+          { x: x + HALF_W, y },
+          { x, y: y + HALF_H },
+          { x: x - HALF_W, y },
+        ],
+        true,
+      );
       this.strokeDiamond(g, x, y, HALF_W - 1, HALF_H - 1, previewColor, 3, 0.95);
     }
 
+    // Subtle status ring only for active state signals (no noisy clutter)
     for (const cluster of this.clusters) {
       if (cluster.type === 'ROAD') continue;
       const { x, y } = this.projectIso(cluster.col, cluster.row);
 
-      if (isPovFocus(cluster.type, this.activePov)) {
-        const expand = 1 + Math.round(wave * 2);
-        const povColor = this.activePov === 'government' ? PALETTE.ink : PALETTE.terracotta;
-        this.strokeDiamond(
-          g,
-          x,
-          y,
-          HALF_W - 3 + expand,
-          HALF_H - 2 + Math.round(expand / 2),
-          povColor,
-          2,
-          0.9,
-        );
+      if (this.activePov === 'student' && cluster.id === this.homeClusterId) {
+        const grow = Math.round(wave * 3);
+        this.strokeDiamond(g, x, y, HALF_W + grow, HALF_H + grow / 2, PALETTE.terracotta, 2.5, 0.9);
       }
 
       if (cluster.type === 'CAMPUS' && s.protest_risk >= 60) {
-        const grow = Math.round(wave * 7);
-        this.strokeDiamond(
-          g,
-          x,
-          y,
-          HALF_W + grow,
-          HALF_H + Math.round(grow / 2),
-          PALETTE.terracotta,
-          3,
-          0.95 - wave * 0.45,
-        );
-      }
-
-      if (cluster.type === 'RESIDENTIAL' && s.student_kos_cost > 1400) {
-        const kosColor = s.student_kos_cost > 1520 ? PALETTE.terracotta : PALETTE.mustard;
-        const grow = Math.round(wave * 4);
-        this.strokeDiamond(
-          g,
-          x,
-          y,
-          HALF_W + grow,
-          HALF_H + Math.round(grow / 2),
-          kosColor,
-          2,
-          0.85,
-        );
-      }
-
-      if (cluster.type === 'COMMERCIAL' && s.treasury >= 1300 && s.protest_risk < 40) {
         const grow = Math.round(wave * 6);
         this.strokeDiamond(
           g,
           x,
           y,
           HALF_W + grow,
-          HALF_H + Math.round(grow / 2),
-          PALETTE.moss,
-          2,
-          0.95 - wave * 0.4,
+          HALF_H + grow / 2,
+          PALETTE.terracotta,
+          3,
+          0.95 - wave * 0.45,
         );
       }
     }
@@ -696,10 +834,83 @@ export class CityScene extends Phaser.Scene {
 
         if (cluster && cluster.type !== 'ROAD') {
           this.drawClusterBuilding(g, cluster, x, y);
-        } else if (!cluster && DECOR_TREES.has(`${col},${row}`)) {
-          this.drawPixelTree(g, x, y);
+        } else if (!cluster) {
+          const decor = DECOR_BY_COORD.get(`${col},${row}`);
+          if (decor) this.drawDecor(g, decor, x, y);
         }
       }
+    }
+  }
+
+  private drawDecor(g: Phaser.GameObjects.Graphics, item: DecorItem, cx: number, cy: number): void {
+    switch (item.kind) {
+      case 'pine':
+        this.drawIsoBox(g, cx, cy + 2, 3, 1.5, 5, {
+          top: PALETTE.earthLeft,
+          left: PALETTE.earthLeft,
+          right: PALETTE.earthRight,
+        });
+        this.drawIsoBox(g, cx, cy - 3, 9, 4.5, 6, {
+          top: PALETTE.mossDark,
+          left: PALETTE.mossDark,
+          right: 0x26482b,
+        });
+        this.drawIsoBox(g, cx, cy - 9, 6.5, 3, 6, {
+          top: PALETTE.moss,
+          left: PALETTE.moss,
+          right: PALETTE.mossDark,
+        });
+        this.drawIsoBox(g, cx, cy - 15, 3.5, 1.8, 5, {
+          top: PALETTE.mossBright,
+          left: PALETTE.moss,
+          right: PALETTE.mossDark,
+        });
+        break;
+      case 'oak':
+        this.drawIsoBox(g, cx, cy + 2, 3, 1.5, 6, {
+          top: PALETTE.earthLeft,
+          left: PALETTE.earthLeft,
+          right: PALETTE.earthRight,
+        });
+        this.drawIsoBox(g, cx, cy - 4, 9, 4.5, 9, {
+          top: PALETTE.mossBright,
+          left: PALETTE.moss,
+          right: PALETTE.mossDark,
+        });
+        break;
+      case 'bush':
+        this.drawIsoBox(g, cx - 3, cy + 1, 6, 3, 5, {
+          top: PALETTE.mossBright,
+          left: PALETTE.moss,
+          right: PALETTE.mossDark,
+        });
+        this.drawIsoBox(g, cx + 4, cy + 2, 4, 2, 4, {
+          top: PALETTE.moss,
+          left: PALETTE.moss,
+          right: PALETTE.mossDark,
+        });
+        break;
+      case 'rock':
+        this.drawIsoBox(g, cx - 2, cy + 2, 6, 3, 5, {
+          top: PALETTE.rock,
+          left: PALETTE.rock,
+          right: PALETTE.rockDark,
+        });
+        this.drawIsoBox(g, cx + 5, cy + 3, 3.5, 1.8, 3, {
+          top: PALETTE.rock,
+          left: PALETTE.rock,
+          right: PALETTE.rockDark,
+        });
+        break;
+      case 'flowers':
+        g.fillStyle(PALETTE.flowerA, 1);
+        g.fillRect(cx - 8, cy - 2, 3, 3);
+        g.fillRect(cx + 4, cy + 2, 3, 3);
+        g.fillStyle(PALETTE.flowerB, 1);
+        g.fillRect(cx - 2, cy + 3, 3, 3);
+        g.fillStyle(PALETTE.flowerC, 1);
+        g.fillRect(cx + 6, cy - 3, 3, 3);
+        break;
     }
   }
 
@@ -710,72 +921,87 @@ export class CityScene extends Phaser.Scene {
     cy: number,
   ): void {
     const s = this.currentState;
-    const lvlBonus = (cluster.level - 1) * 9;
+    const lvlBonus = (cluster.level - 1) * 10;
 
     switch (cluster.type) {
       case 'GOV': {
-        this.drawIsoBox(g, cx, cy + 3, 22, 11, 6, {
+        // Grand Balai Kota with stepped plinth, columns, dome/clock tower & waving flag
+        this.drawIsoBox(g, cx, cy + 4, 24, 12, 6, {
           top: PALETTE.paper,
           left: PALETTE.paperShade,
           right: PALETTE.earthLeft,
         });
-        this.drawIsoBox(g, cx, cy - 3, 18, 9, 18, {
+        this.drawIsoBox(g, cx, cy - 2, 20, 10, 20, {
           top: PALETTE.cream,
           left: PALETTE.cream,
           right: PALETTE.paperShade,
         });
-        this.drawIsoBox(g, cx, cy - 21, 20, 10, 5, {
+        this.drawIsoWindows(g, cx, cy - 2, true, 2, 2);
+        this.drawIsoWindows(g, cx, cy - 2, false, 2, 2);
+        this.drawIsoBox(g, cx, cy - 22, 22, 11, 5, {
           top: PALETTE.terracotta,
           left: PALETTE.terracotta,
           right: PALETTE.terracottaDark,
         });
-        this.drawIsoBox(g, cx, cy - 26, 7, 3, 10, {
+        // Clock tower
+        this.drawIsoBox(g, cx, cy - 27, 8, 4, 12, {
           top: PALETTE.cream,
           left: PALETTE.paper,
           right: PALETTE.paperShade,
         });
+        g.fillStyle(PALETTE.windowLit, 1);
+        g.fillRect(cx - 2, cy - 34, 4, 4);
+        g.lineStyle(1, PALETTE.ink, 1);
+        g.strokeRect(cx - 2, cy - 34, 4, 4);
+        // Flagpole + Merah Putih
         g.lineStyle(2, PALETTE.ink, 1);
-        g.strokeLineShape(new Phaser.Geom.Line(cx, cy - 38, cx, cy - 48));
+        g.strokeLineShape(new Phaser.Geom.Line(cx, cy - 41, cx, cy - 52));
         g.fillStyle(PALETTE.terracotta, 1);
-        g.fillRect(cx + 1, cy - 48, 8, 3);
+        g.fillRect(cx + 1, cy - 52, 9, 3.5);
         g.fillStyle(PALETTE.cream, 1);
-        g.fillRect(cx + 1, cy - 45, 8, 3);
-        g.strokeRect(cx + 1, cy - 48, 8, 6);
+        g.fillRect(cx + 1, cy - 48.5, 9, 3.5);
+        g.strokeRect(cx + 1, cy - 52, 9, 7);
         break;
       }
 
       case 'CAMPUS': {
-        this.drawIsoBox(g, cx, cy + 3, 21, 10, 22, {
+        // Warm brick & cream main campus building with lecture tower
+        this.drawIsoBox(g, cx, cy + 4, 22, 11, 24, {
           top: PALETTE.cream,
           left: PALETTE.cream,
           right: PALETTE.paperShade,
         });
-        this.drawIsoBox(g, cx, cy - 19, 23, 11, 5, {
+        this.drawIsoWindows(g, cx, cy + 2, true, 2, 2);
+        this.drawIsoWindows(g, cx, cy + 2, false, 2, 2);
+        this.drawIsoBox(g, cx, cy - 20, 24, 12, 5, {
           top: PALETTE.slateRoof,
           left: PALETTE.slateRoof,
           right: PALETTE.slateRoofDark,
         });
-        this.drawIsoBox(g, cx - 4, cy - 24, 10, 5, 9, {
-          top: PALETTE.mustard,
+        this.drawIsoBox(g, cx - 5, cy - 25, 11, 5.5, 11, {
+          top: PALETTE.brick,
           left: PALETTE.cream,
           right: PALETTE.paperShade,
         });
-        this.drawIsoWindows(g, cx, cy + 1, true);
-        this.drawIsoWindows(g, cx, cy + 1, false);
+        this.drawIsoBox(g, cx - 5, cy - 36, 12, 6, 4, {
+          top: PALETTE.terracotta,
+          left: PALETTE.terracotta,
+          right: PALETTE.terracottaDark,
+        });
 
         if (s.protest_risk >= 60) {
           for (const off of [
-            { dx: -11, dy: 9 },
+            { dx: -12, dy: 9 },
             { dx: 0, dy: 12 },
-            { dx: 11, dy: 9 },
+            { dx: 12, dy: 9 },
           ]) {
             const px = cx + off.dx;
             const py = cy + off.dy;
             g.lineStyle(2, PALETTE.ink, 1);
-            g.strokeLineShape(new Phaser.Geom.Line(px, py, px, py - 8));
+            g.strokeLineShape(new Phaser.Geom.Line(px, py, px, py - 9));
             g.fillStyle(PALETTE.terracotta, 1);
-            g.fillRect(px - 4, py - 13, 8, 5);
-            g.strokeRect(px - 4, py - 13, 8, 5);
+            g.fillRect(px - 4.5, py - 14, 9, 6);
+            g.strokeRect(px - 4.5, py - 14, 9, 6);
           }
         }
         break;
@@ -795,20 +1021,25 @@ export class CityScene extends Phaser.Scene {
           ? { top: PALETTE.terracotta, left: PALETTE.terracotta, right: PALETTE.terracottaDark }
           : isElevated
             ? { top: PALETTE.mustard, left: PALETTE.mustard, right: PALETTE.mustardDark }
-            : { top: PALETTE.terracotta, left: PALETTE.terracotta, right: PALETTE.terracottaDark };
+            : { top: PALETTE.brick, left: PALETTE.brick, right: PALETTE.brickDark };
 
-        this.drawIsoBox(g, cx - 6, cy + 1, 11, 5, 14 + lvlBonus, wallColors);
-        this.drawIsoBox(g, cx - 6, cy - (13 + lvlBonus), 12, 6, 4, roofColors);
-        this.drawIsoBox(g, cx + 7, cy + 4, 11, 5, 11 + Math.round(lvlBonus * 0.7), wallColors);
-        this.drawIsoBox(
-          g,
-          cx + 7,
-          cy - (7 + Math.round(lvlBonus * 0.7)),
-          12,
-          6,
-          4,
-          roofColors,
-        );
+        // Main kosan block with warm lit windows & balcony band
+        this.drawIsoBox(g, cx - 6, cy + 1, 12, 6, 15 + lvlBonus, wallColors);
+        // Balcony trim
+        if (cluster.level >= 2) {
+          this.drawIsoBox(g, cx - 6, cy - 10, 13, 6.5, 2, {
+            top: PALETTE.woodTan,
+            left: PALETTE.woodTan,
+            right: PALETTE.earthLeft,
+          });
+        }
+        this.drawIsoWindows(g, cx - 6, cy - 1, true, Math.min(2, cluster.level), 1);
+        this.drawIsoBox(g, cx - 6, cy - (14 + lvlBonus), 13.5, 6.5, 4, roofColors);
+
+        // Adjacent kosan wing
+        this.drawIsoBox(g, cx + 8, cy + 4, 11, 5.5, 12 + Math.round(lvlBonus * 0.7), wallColors);
+        this.drawIsoWindows(g, cx + 8, cy + 2, false, 1, 1);
+        this.drawIsoBox(g, cx + 8, cy - (8 + Math.round(lvlBonus * 0.7)), 12.5, 6, 4, roofColors);
         break;
       }
 
@@ -817,23 +1048,31 @@ export class CityScene extends Phaser.Scene {
         const awningPrimary = isBooming ? PALETTE.moss : PALETTE.mustard;
         const awningDark = isBooming ? PALETTE.mossDark : PALETTE.mustardDark;
 
-        this.drawIsoBox(g, cx - 6, cy + 2, 11, 5, 10 + lvlBonus, {
+        // Warteg / UMKM main shopfront
+        this.drawIsoBox(g, cx - 6, cy + 2, 12, 6, 12 + lvlBonus, {
           top: PALETTE.cream,
           left: PALETTE.cream,
           right: PALETTE.paperShade,
         });
-        this.drawIsoBox(g, cx - 6, cy - (8 + lvlBonus), 13, 6, 4, {
+        // Warm storefront window glow
+        g.fillStyle(PALETTE.windowGlow, 1);
+        g.fillRect(cx - 12, cy - 5, 5, 5);
+        g.lineStyle(1, PALETTE.ink, 1);
+        g.strokeRect(cx - 12, cy - 5, 5, 5);
+        // Striped awning
+        this.drawIsoBox(g, cx - 6, cy - (10 + lvlBonus), 14, 7, 4, {
           top: awningPrimary,
           left: awningPrimary,
           right: awningDark,
         });
 
-        this.drawIsoBox(g, cx + 8, cy + 5, 9, 4, 8 + Math.round(lvlBonus * 0.6), {
+        // Side coffee/fotokopi kiosk
+        this.drawIsoBox(g, cx + 8, cy + 5, 10, 5, 9 + Math.round(lvlBonus * 0.6), {
           top: PALETTE.paper,
           left: PALETTE.cream,
           right: PALETTE.paperShade,
         });
-        this.drawIsoBox(g, cx + 8, cy - (3 + Math.round(lvlBonus * 0.6)), 11, 5, 3, {
+        this.drawIsoBox(g, cx + 8, cy - (4 + Math.round(lvlBonus * 0.6)), 11.5, 5.5, 3, {
           top: PALETTE.terracotta,
           left: PALETTE.terracotta,
           right: PALETTE.terracottaDark,
@@ -842,15 +1081,24 @@ export class CityScene extends Phaser.Scene {
       }
 
       case 'PUBLIC': {
-        this.drawIsoBox(g, cx, cy + 2, 14, 7, 4, {
+        // Cozy park pond & fountain
+        this.drawIsoBox(g, cx, cy + 2, 15, 7.5, 3, {
           top: PALETTE.water,
-          left: PALETTE.paper,
+          left: PALETTE.sidewalk,
           right: PALETTE.paperShade,
         });
-        this.drawIsoBox(g, cx, cy - 2, 5, 2, 6, {
+        g.fillStyle(PALETTE.waterHighlight, 0.85);
+        g.fillRect(cx - 6, cy - 2, 7, 2);
+        this.drawIsoBox(g, cx, cy - 1, 5, 2.5, 6, {
           top: PALETTE.cream,
           left: PALETTE.paper,
           right: PALETTE.paperShade,
+        });
+        // Mini park tree accent
+        this.drawIsoBox(g, cx - 12, cy - 1, 5, 2.5, 6, {
+          top: PALETTE.mossBright,
+          left: PALETTE.moss,
+          right: PALETTE.mossDark,
         });
         break;
       }
@@ -862,111 +1110,53 @@ export class CityScene extends Phaser.Scene {
     cx: number,
     baseY: number,
     leftSide: boolean,
+    floors: number,
+    slots: number,
   ): void {
     g.fillStyle(PALETTE.windowLit, 1);
-    g.lineStyle(1, PALETTE.ink, 1);
+    g.lineStyle(1, PALETTE.ink, 0.85);
     const dir = leftSide ? -1 : 1;
-    for (let floor = 0; floor < 2; floor++) {
-      for (let slot = 1; slot <= 2; slot++) {
+    for (let floor = 0; floor < floors; floor++) {
+      for (let slot = 1; slot <= slots; slot++) {
         const wx = cx + dir * (slot * 5.5);
         const wy = baseY - 6 - floor * 7 + slot * 2;
-        g.fillRect(wx - 1.5, wy - 2, 3, 4);
-        g.strokeRect(wx - 1.5, wy - 2, 3, 4);
+        g.fillRect(wx - 1.5, wy - 2.5, 3.5, 4.5);
+        g.strokeRect(wx - 1.5, wy - 2.5, 3.5, 4.5);
       }
     }
   }
 
-  private drawPixelTree(g: Phaser.GameObjects.Graphics, cx: number, cy: number): void {
-    this.drawIsoBox(g, cx, cy + 1, 3, 1.5, 5, {
-      top: PALETTE.earthLeft,
-      left: PALETTE.earthLeft,
-      right: PALETTE.earthRight,
-    });
-    this.drawIsoBox(g, cx, cy - 4, 8, 4, 9, {
-      top: PALETTE.moss,
-      left: PALETTE.moss,
-      right: PALETTE.mossDark,
-    });
-  }
-
-  private updateOverlayLabelsAndBadges(): void {
-    const s = this.currentState;
+  /**
+   * Keep the map clean and uncluttered! No permanent label boxes over every building.
+   * Only show tiny diegetic markers for RUMAHMU (Student POV) and protest alert (!).
+   */
+  private rebuildMinimalMarkers(): void {
+    this.markerLayer.removeAll(true);
 
     for (const c of this.clusters) {
-      const entry = this.labelEntries.get(c.id);
-      if (!entry) continue;
-
-      const isActive = isPovFocus(c.type, this.activePov);
       const isHome = this.activePov === 'student' && c.id === this.homeClusterId;
+      const isProtest = c.type === 'CAMPUS' && this.currentState.protest_risk >= 60;
 
-      if (isActive) {
-        const activeFill = this.activePov === 'government' ? PALETTE.ink : PALETTE.cream;
-        const activeText = this.activePov === 'government' ? '#FAF7F0' : '#1C1917';
-        const activeSub = this.activePov === 'government' ? '#F6C270' : '#D94E34';
+      if (!isHome && !isProtest) continue;
 
-        entry.bg.setFillStyle(activeFill, 1);
-        entry.bg.setStrokeStyle(2, PALETTE.ink);
-        entry.titleText.setColor(activeText);
-        entry.subText.setText(
-          isHome ? '★ RUMAHMU' : `● Lv.${c.level} (${c.col},${c.row})`,
-        );
-        entry.subText.setColor(activeSub);
-        entry.container.setAlpha(1);
-      } else {
-        entry.bg.setFillStyle(PALETTE.paper, 0.9);
-        entry.bg.setStrokeStyle(2, PALETTE.ink);
-        entry.titleText.setColor('#57534E');
-        entry.subText.setText(`Lv.${c.level} (${c.col},${c.row})`);
-        entry.subText.setColor('#57534E');
-        entry.container.setAlpha(0.75);
-      }
+      const { x, y } = this.projectIso(c.col, c.row);
+      const offsetY = isProtest ? -58 : -46 - (c.level - 1) * 10;
 
-      let badgeLabel: string | null = null;
-      let badgeColor: number = PALETTE.terracotta;
-      let badgeTextColor = '#FAF7F0';
+      const label = isProtest ? `! DEMO ${Math.round(this.currentState.protest_risk)}%` : '★ RUMAHMU';
+      const bg = this.add
+        .rectangle(0, 0, isProtest ? 86 : 74, 18, isProtest ? PALETTE.terracotta : PALETTE.mustard)
+        .setStrokeStyle(2, PALETTE.ink);
+      const txt = this.add
+        .text(0, 0, label, {
+          fontFamily: '"Pixelify Sans", monospace',
+          fontSize: '10px',
+          color: isProtest ? '#FAF7F0' : '#2C221E',
+          fontStyle: 'bold',
+        })
+        .setOrigin(0.5, 0.5);
 
-      if (c.type === 'CAMPUS' && s.protest_risk >= 60) {
-        badgeLabel = `! DEMO ${Math.round(s.protest_risk)}%`;
-        badgeColor = PALETTE.terracotta;
-      } else if (c.type === 'RESIDENTIAL' && s.student_kos_cost > 1400) {
-        badgeLabel = `KOS Rp${(s.student_kos_cost / 1000).toFixed(2)}jt`;
-        badgeColor = s.student_kos_cost > 1520 ? PALETTE.terracotta : PALETTE.mustard;
-        badgeTextColor = s.student_kos_cost > 1520 ? '#FAF7F0' : '#1C1917';
-      } else if (c.type === 'COMMERCIAL' && s.treasury >= 1300 && s.protest_risk < 40) {
-        badgeLabel = '+ UMKM RAMAI';
-        badgeColor = PALETTE.moss;
-      } else if (isHome) {
-        badgeLabel = 'RUMAHMU';
-        badgeColor = PALETTE.terracotta;
-      }
-
-      if (badgeLabel) {
-        entry.alertBg.setFillStyle(badgeColor, 1);
-        entry.alertText.setText(badgeLabel);
-        entry.alertText.setColor(badgeTextColor);
-        entry.alertContainer.setVisible(true);
-      } else {
-        entry.alertContainer.setVisible(false);
-      }
-    }
-  }
-
-  private animateActiveLabels(): void {
-    for (const c of this.clusters) {
-      if (!isPovFocus(c.type, this.activePov)) continue;
-      const entry = this.labelEntries.get(c.id);
-      if (!entry) continue;
-
-      this.tweens.killTweensOf(entry.container);
-      entry.container.setScale(1);
-      this.tweens.add({
-        targets: entry.container,
-        scaleX: 1.07,
-        scaleY: 1.07,
-        duration: 130,
-        yoyo: true,
-        ease: 'Quad.easeOut',
-      });
+      const container = this.add.container(x, y + offsetY, [bg, txt]);
+      this.markerLayer.add(container);
     }
   }
 
@@ -979,6 +1169,7 @@ export class CityScene extends Phaser.Scene {
     fillColor: number,
     strokeColor: number,
     lineWidth: number,
+    strokeAlpha = 0.55,
   ): void {
     const pts = [
       { x: cx, y: cy - hh },
@@ -988,7 +1179,7 @@ export class CityScene extends Phaser.Scene {
     ];
     g.fillStyle(fillColor, 1);
     g.fillPoints(pts, true);
-    g.lineStyle(lineWidth, strokeColor, 0.55);
+    g.lineStyle(lineWidth, strokeColor, strokeAlpha);
     g.strokePoints(pts, true);
   }
 
@@ -1017,10 +1208,11 @@ export class CityScene extends Phaser.Scene {
     pts: Array<{ x: number; y: number }>,
     fillColor: number,
     strokeColor: number,
+    lineWidth = 1.5,
   ): void {
     g.fillStyle(fillColor, 1);
     g.fillPoints(pts, true);
-    g.lineStyle(1.5, strokeColor, 1);
+    g.lineStyle(lineWidth, strokeColor, 1);
     g.strokePoints(pts, true);
   }
 

@@ -6,6 +6,7 @@ import PanelCard from '../components/ui/PanelCard';
 import StatusBadge from '../components/ui/StatusBadge';
 import {
   INITIAL_CITY_STATE,
+  INITIAL_POPULATION,
   type ActivePOV,
   type CityState,
 } from '../game/types';
@@ -104,7 +105,7 @@ export default function SimulationPage() {
                 THEOTAX · KOTA KAMPUS
               </p>
               <p className="mt-0.5 font-mono text-xs text-ink-muted">
-                Bulan {cityState.turn} / 6
+                Bulan {cityState.turn} / 12 · POP {INITIAL_POPULATION}
               </p>
             </div>
           </div>
@@ -147,7 +148,7 @@ export default function SimulationPage() {
       <main className="mx-auto grid max-w-6xl gap-6 px-6 py-6 lg:grid-cols-[1fr_320px]">
         {/* Isometric Phaser 3 Stage */}
         <PanelCard
-          title="Peta Isometrik · Grid 6×6"
+          title="Peta Isometrik · Grid 20×20"
           meta={
             <StatusBadge tone={activePov === 'government' ? 'ink' : 'danger'}>
               {activePov === 'government' ? 'Fokus: Balai Kota' : 'Fokus: Kampus · Kosan · UMKM'}
@@ -161,22 +162,22 @@ export default function SimulationPage() {
             <div className="flex flex-wrap items-center gap-4 font-mono">
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 border border-ink bg-ink" />
-                Balai Kota (1,1)
+                Balai Kota (8,8)
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 border border-ink bg-terracotta" />
-                Kampus (4,1)
+                Kampus (11,8)
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 border border-ink bg-mustard" />
-                Kosan (1,4)
+                Kosan (6,8 · 6,10)
               </span>
               <span className="flex items-center gap-1.5">
                 <span className="h-2.5 w-2.5 border border-ink bg-moss" />
-                UMKM (4,4)
+                UMKM (12,10 · 10,11)
               </span>
             </div>
-            <span className="font-mono text-ink-muted">Phaser 3 · 96×48 px</span>
+            <span className="font-mono text-ink-muted">Drag / WASD geser · Scroll zoom</span>
           </div>
         </PanelCard>
 

@@ -1,29 +1,50 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
-import { CityScene } from '../game/scenes/CityScene';
-import type { ActivePOV, CityState } from '../game/types';
+import { CityScene, type HoverPayload } from '../game/scenes/CityScene';
+import type { ActivePOV, CityState, ClusterUnit } from '../game/types';
 
 interface PhaserGameProps {
   cityState: CityState;
   activePov: ActivePOV;
+  clusters?: ClusterUnit[];
+  homeClusterId?: string;
+  onClusterHover?: (payload: HoverPayload) => void;
   className?: string;
 }
 
 export default function PhaserGame({
   cityState,
   activePov,
+  clusters,
+  homeClusterId,
+  onClusterHover,
   className = '',
 }: PhaserGameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
-  const latestPropsRef = useRef<{ cityState: CityState; activePov: ActivePOV }>({
+  const latestPropsRef = useRef<{
+    cityState: CityState;
+    activePov: ActivePOV;
+    clusters?: ClusterUnit[];
+    homeClusterId?: string;
+    onClusterHover?: (payload: HoverPayload) => void;
+  }>({
     cityState,
     activePov,
+    clusters,
+    homeClusterId,
+    onClusterHover,
   });
 
   useEffect(() => {
-    latestPropsRef.current = { cityState, activePov };
-  }, [cityState, activePov]);
+    latestPropsRef.current = {
+      cityState,
+      activePov,
+      clusters,
+      homeClusterId,
+      onClusterHover,
+    };
+  }, [cityState, activePov, clusters, homeClusterId, onClusterHover]);
 
   // Mount Phaser 3 instance once; destroy cleanly on unmount
   useEffect(() => {
@@ -56,8 +77,14 @@ export default function PhaserGame({
     const syncLatestState = () => {
       const scene = game.scene.getScene('CityScene') as CityScene | undefined;
       if (scene) {
-        const { cityState: latestState, activePov: latestPov } = latestPropsRef.current;
-        scene.updateCityVisuals(latestState, latestPov);
+        const latest = latestPropsRef.current;
+        scene.setOnHover(latest.onClusterHover);
+        scene.updateCityVisuals(
+          latest.cityState,
+          latest.activePov,
+          latest.clusters,
+          latest.homeClusterId,
+        );
       }
     };
 
@@ -113,9 +140,10 @@ export default function PhaserGame({
     if (!game) return;
     const scene = game.scene.getScene('CityScene') as CityScene | undefined;
     if (scene) {
-      scene.updateCityVisuals(cityState, activePov);
+      scene.setOnHover(onClusterHover);
+      scene.updateCityVisuals(cityState, activePov, clusters, homeClusterId);
     }
-  }, [cityState, activePov]);
+  }, [cityState, activePov, clusters, homeClusterId, onClusterHover]);
 
   return (
     <div

@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { CityScene, type HoverPayload } from '../game/scenes/CityScene';
-import type { ActivePOV, CityState, ClusterUnit } from '../game/types';
+import type { ActivePOV, BuildTool, CityState, ClusterUnit } from '../game/types';
 
 interface PhaserGameProps {
   cityState: CityState;
   activePov: ActivePOV;
   clusters?: ClusterUnit[];
   homeClusterId?: string;
+  selectedTool?: BuildTool;
   onClusterHover?: (payload: HoverPayload) => void;
+  onTileClick?: (col: number, row: number) => void;
   className?: string;
 }
 
@@ -17,7 +19,9 @@ export default function PhaserGame({
   activePov,
   clusters,
   homeClusterId,
+  selectedTool = 'INSPECT',
   onClusterHover,
+  onTileClick,
   className = '',
 }: PhaserGameProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -27,13 +31,17 @@ export default function PhaserGame({
     activePov: ActivePOV;
     clusters?: ClusterUnit[];
     homeClusterId?: string;
+    selectedTool: BuildTool;
     onClusterHover?: (payload: HoverPayload) => void;
+    onTileClick?: (col: number, row: number) => void;
   }>({
     cityState,
     activePov,
     clusters,
     homeClusterId,
+    selectedTool,
     onClusterHover,
+    onTileClick,
   });
 
   useEffect(() => {
@@ -42,9 +50,11 @@ export default function PhaserGame({
       activePov,
       clusters,
       homeClusterId,
+      selectedTool,
       onClusterHover,
+      onTileClick,
     };
-  }, [cityState, activePov, clusters, homeClusterId, onClusterHover]);
+  }, [cityState, activePov, clusters, homeClusterId, selectedTool, onClusterHover, onTileClick]);
 
   // Mount Phaser 3 instance once; destroy cleanly on unmount
   useEffect(() => {
@@ -79,6 +89,8 @@ export default function PhaserGame({
       if (scene) {
         const latest = latestPropsRef.current;
         scene.setOnHover(latest.onClusterHover);
+        scene.setOnTileClick(latest.onTileClick);
+        scene.setSelectedTool(latest.selectedTool);
         scene.updateCityVisuals(
           latest.cityState,
           latest.activePov,
@@ -141,9 +153,11 @@ export default function PhaserGame({
     const scene = game.scene.getScene('CityScene') as CityScene | undefined;
     if (scene) {
       scene.setOnHover(onClusterHover);
+      scene.setOnTileClick(onTileClick);
+      scene.setSelectedTool(selectedTool);
       scene.updateCityVisuals(cityState, activePov, clusters, homeClusterId);
     }
-  }, [cityState, activePov, clusters, homeClusterId, onClusterHover]);
+  }, [cityState, activePov, clusters, homeClusterId, selectedTool, onClusterHover, onTileClick]);
 
   return (
     <div

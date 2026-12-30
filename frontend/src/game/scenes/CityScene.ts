@@ -4,7 +4,10 @@ import {
   GRID_SIZE,
   INITIAL_CITY_STATE,
   INITIAL_CLUSTERS,
+  PROTECTED_ZONE_TYPES,
+  TOOL_COSTS,
   type ActivePOV,
+  type BuildTool,
   type CityState,
   type ClusterUnit,
 } from '../types';
@@ -86,8 +89,10 @@ export class CityScene extends Phaser.Scene {
   private clusters: ClusterUnit[] = INITIAL_CLUSTERS.map((c) => ({ ...c }));
   private clusterMap = new Map<string, ClusterUnit>();
   private homeClusterId: string = DEFAULT_HOME_CLUSTER_ID;
+  private selectedTool: BuildTool = 'INSPECT';
   private hoveredTile: { col: number; row: number } | null = null;
   private onHoverCallback?: (payload: HoverPayload) => void;
+  private onTileClickCallback?: (col: number, row: number) => void;
 
   private isCreated = false;
   private originX = 0;
@@ -101,6 +106,7 @@ export class CityScene extends Phaser.Scene {
 
   private pulsePhase = 0;
   private isDragging = false;
+  private dragMoved = false;
   private dragStartX = 0;
   private dragStartY = 0;
   private camStartX = 0;
@@ -136,6 +142,14 @@ export class CityScene extends Phaser.Scene {
 
   public setOnHover(cb?: (payload: HoverPayload) => void): void {
     this.onHoverCallback = cb;
+  }
+
+  public setOnTileClick(cb?: (col: number, row: number) => void): void {
+    this.onTileClickCallback = cb;
+  }
+
+  public setSelectedTool(tool: BuildTool): void {
+    this.selectedTool = tool;
   }
 
   public create(): void {
@@ -260,7 +274,9 @@ export class CityScene extends Phaser.Scene {
     }
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (pointer.button !== 0) return;
       this.isDragging = true;
+      this.dragMoved = false;
       this.dragStartX = pointer.x;
       this.dragStartY = pointer.y;
       this.camStartX = this.cameras.main.scrollX;
@@ -269,13 +285,22 @@ export class CityScene extends Phaser.Scene {
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       if (this.isDragging) {
-        const zoom = this.cameras.main.zoom;
-        const dx = (pointer.x - this.dragStartX) / zoom;
-        const dy = (pointer.y - this.dragStartY) / zoom;
-        this.cameras.main.scrollX = this.camStartX - dx;
-        this.cameras.main.scrollY = this.camStartY - dy;
-        this.clampCameraScroll();
-        return;
+        const moveDist = Math.hypot(
+          pointer.x - this.dragStartX,
+          pointer.y - this.dragStartY,
+        );
+        if (moveDist > 6) {
+          this.dragMoved = true;
+        }
+        if (this.dragMoved) {
+          const zoom = this.cameras.main.zoom;
+          const dx = (pointer.x - this.dragStartX) / zoom;
+          const dy = (pointer.y - this.dragStartY) / zoom;
+          this.cameras.main.scrollX = this.camStartX - dx;
+          this.cameras.main.scrollY = this.camStartY - dy;
+          this.clampCameraScroll();
+          return;
+        }
       }
 
       const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
@@ -286,7 +311,7 @@ export class CityScene extends Phaser.Scene {
 
       this.hoveredTile = tile;
 
-      if (changed && this.onHoverCallback) {
+      if (this.onHoverCallback && (changed || tile !== null)) {
         const cluster = tile ? (this.clusterMap.get(`${tile.col},${tile.row}`) ?? null) : null;
         this.onHoverCallback({
           cluster,
@@ -296,11 +321,26 @@ export class CityScene extends Phaser.Scene {
       }
     });
 
-    const stopDrag = () => {
+    const stopDrag = (pointer: Phaser.Input.Pointer) => {
+      if (this.isDragging && !this.dragMoved && pointer.button === 0) {
+        const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+        const tile = this.worldToTile(worldPt.x, worldPt.y);
+        if (tile && this.onTileClickCallback) {
+          this.onTileClickCallback(tile.col, tile.row);
+        }
+      }
       this.isDragging = false;
+      this.dragMoved = false;
     };
     this.input.on('pointerup', stopDrag);
-    this.input.on('pointerupoutside', stopDrag);
+    this.input.on('pointerupoutside', () => {
+      this.isDragging = false;
+      this.dragMoved = false;
+    });
+    this.input.on('pointerout', () => {
+      this.hoveredTile = null;
+      this.onHoverCallback?.({ cluster: null, screenX: 0, screenY: 0 });
+    });
 
     this.input.on(
       'wheel',
@@ -539,10 +579,46 @@ export class CityScene extends Phaser.Scene {
     const wave = (Math.sin(this.pulsePhase) + 1) / 2;
     const s = this.currentState;
 
-    // Hover outline
+    // Hover & build placement preview outline
     if (this.hoveredTile) {
       const { x, y } = this.projectIso(this.hoveredTile.col, this.hoveredTile.row);
-      this.strokeDiamond(g, x, y, HALF_W - 1, HALF_H - 1, PALETTE.ink, 3, 0.9);
+      const existing = this.clusterMap.get(
+        `${this.hoveredTile.col},${this.hoveredTile.row}`,
+      );
+
+      let previewColor: number = PALETTE.ink;
+      let fillAlpha = 0;
+
+      if (this.activePov === 'government' && this.selectedTool !== 'INSPECT') {
+        const canAfford = this.currentState.treasury >= TOOL_COSTS[this.selectedTool];
+        const valid =
+          this.selectedTool === 'BULLDOZE'
+            ? Boolean(existing) && !PROTECTED_ZONE_TYPES.has(existing!.type) && canAfford
+            : !existing && canAfford;
+        previewColor = valid ? PALETTE.moss : PALETTE.terracotta;
+        fillAlpha = 0.28;
+      } else if (
+        this.activePov === 'student' &&
+        existing?.type === 'RESIDENTIAL' &&
+        existing.id !== this.homeClusterId
+      ) {
+        previewColor = PALETTE.mustard;
+        fillAlpha = 0.25;
+      }
+
+      if (fillAlpha > 0) {
+        g.fillStyle(previewColor, fillAlpha);
+        g.fillPoints(
+          [
+            { x, y: y - HALF_H },
+            { x: x + HALF_W, y },
+            { x, y: y + HALF_H },
+            { x: x - HALF_W, y },
+          ],
+          true,
+        );
+      }
+      this.strokeDiamond(g, x, y, HALF_W - 1, HALF_H - 1, previewColor, 3, 0.95);
     }
 
     for (const cluster of this.clusters) {

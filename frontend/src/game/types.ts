@@ -1,4 +1,5 @@
 export type ActivePOV = 'government' | 'student';
+export type RoleMode = 'government' | 'civilian';
 
 export type ZoneType =
   | 'GOV'
@@ -7,6 +8,26 @@ export type ZoneType =
   | 'COMMERCIAL'
   | 'PUBLIC'
   | 'ROAD';
+
+export type BuildTool =
+  | 'INSPECT'
+  | 'ROAD'
+  | 'ZONE_R'
+  | 'ZONE_C'
+  | 'ZONE_P'
+  | 'BULLDOZE';
+
+export type MealPlan = 'HEMAT' | 'NORMAL' | 'NYAMAN';
+export type WorkMode = 'KULIAH' | 'PART_TIME';
+export type CivicAction = 'NONE' | 'PETISI' | 'DEMO' | 'KOMUNITAS' | 'CUSTOM';
+
+export type GameStatus =
+  | 'active'
+  | 'term_complete'
+  | 'game_over_bankrupt'
+  | 'game_over_riot'
+  | 'game_over_broke'
+  | 'game_over_burnout';
 
 export interface CityState {
   turn: number;
@@ -39,10 +60,70 @@ export interface ClusterUnit {
   resident_quote: string;
 }
 
-export const GRID_SIZE = 20;
-export const DEFAULT_HOME_CLUSTER_ID = 'tile_6_8';
+export interface CivilianState {
+  home_cluster_id: string;
+  monthly_allowance: number; // ribu Rp
+  savings: number; // ribu Rp
+  well_being: number; // 0-100
+  meal_plan: MealPlan;
+  work_mode: WorkMode;
+  civic_action: CivicAction;
+  custom_action_text?: string;
+  last_policy_headline: string;
+  last_outcome_narrative: string;
+}
 
-/** Turn-1 baseline state matching Section 2A of THEOTAX_DEVELOPMENT_PLAN.md */
+export interface ClusterEffectSummary {
+  cluster_id: string;
+  name: string;
+  status_badge: string;
+  mood_delta: number;
+  level_change: number;
+  resident_quote: string;
+}
+
+export interface MonthlyOutcome {
+  turn_completed: number;
+  headline: string;
+  narrative: string;
+  treasury_delta: number;
+  kos_delta: number;
+  food_delta: number;
+  happiness_delta: number;
+  protest_risk_delta: number;
+  savings_delta: number;
+  well_being_delta: number;
+  cluster_effects: ClusterEffectSummary[];
+}
+
+export const GRID_SIZE = 20;
+export const MAX_TURNS = 6;
+export const DEFAULT_HOME_CLUSTER_ID = 'tile_6_8';
+export const MOVE_KOS_FEE = 250; // ribu Rp
+
+export const TOOL_COSTS: Record<BuildTool, number> = {
+  INSPECT: 0,
+  ROAD: 5,
+  ZONE_R: 25,
+  ZONE_C: 30,
+  ZONE_P: 45,
+  BULLDOZE: 5,
+};
+
+export const TOOL_LABELS: Record<BuildTool, string> = {
+  INSPECT: 'Inspect',
+  ROAD: 'Jalan',
+  ZONE_R: 'Kosan (R)',
+  ZONE_C: 'UMKM (C)',
+  ZONE_P: 'Publik (P)',
+  BULLDOZE: 'Bulldoze',
+};
+
+export const PROTECTED_ZONE_TYPES: ReadonlySet<ZoneType> = new Set([
+  'GOV',
+  'CAMPUS',
+]);
+
 export const INITIAL_CITY_STATE: CityState = {
   turn: 1,
   treasury: 1200.0,
@@ -54,6 +135,21 @@ export const INITIAL_CITY_STATE: CityState = {
   student_living_cost: 100.0,
   student_happiness: 72.0,
   protest_risk: 22.0,
+};
+
+export const INITIAL_CIVILIAN_STATE: CivilianState = {
+  home_cluster_id: DEFAULT_HOME_CLUSTER_ID,
+  monthly_allowance: 3000.0,
+  savings: 1500.0,
+  well_being: 75.0,
+  meal_plan: 'NORMAL',
+  work_mode: 'KULIAH',
+  civic_action: 'NONE',
+  custom_action_text: '',
+  last_policy_headline:
+    'Bulan 1 di Kota Kampus. PPN 11%, pajak kos 5%, subsidi Rp150 jt/bulan.',
+  last_outcome_narrative:
+    'Kamu baru pindah ke Klaster Kosan Melati dengan uang saku Rp3.000.000/bulan.',
 };
 
 /**
@@ -202,3 +298,7 @@ export const INITIAL_POPULATION = INITIAL_CLUSTERS.reduce(
   (sum, c) => sum + c.occupants,
   0,
 );
+
+export function roleToActivePov(role: RoleMode): ActivePOV {
+  return role === 'government' ? 'government' : 'student';
+}

@@ -1,1 +1,45 @@
-# Deterministic city economy simulation engine (implemented in Phase 4).
+from engine.constants import (
+    CAMPAIGN_MAX_TURNS,
+    GRID_SIZE,
+    INITIAL_CITY_STATE,
+    INITIAL_CIVILIAN_STATE,
+    TOOL_COSTS,
+    BuildTool,
+    CivicAction,
+    GameMode,
+    GameStatus,
+    MealPlan,
+    RoleMode,
+    WorkMode,
+    ZoneType,
+)
+from engine.economy_engine import calculate_next_state, compute_balance_score, compute_rcp_demand
+from engine.monthly_tick import advance_month, clamp_simulation_outcome, compute_civilian_monthly_budget
+from engine.world_grid import BuildError, apply_build_action, create_initial_world, relocate_civilian_home, total_population
+
+__all__ = [
+    "BuildError",
+    "BuildTool",
+    "CAMPAIGN_MAX_TURNS",
+    "CivicAction",
+    "GRID_SIZE",
+    "GameMode",
+    "GameStatus",
+    "INITIAL_CITY_STATE",
+    "INITIAL_CIVILIAN_STATE",
+    "MealPlan",
+    "RoleMode",
+    "TOOL_COSTS",
+    "WorkMode",
+    "ZoneType",
+    "advance_month",
+    "apply_build_action",
+    "calculate_next_state",
+    "clamp_simulation_outcome",
+    "compute_balance_score",
+    "compute_civilian_monthly_budget",
+    "compute_rcp_demand",
+    "create_initial_world",
+    "relocate_civilian_home",
+    "total_population",
+]

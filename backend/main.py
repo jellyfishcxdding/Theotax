@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
+from typing import AsyncIterator, Dict
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import settings
 from core.database import init_db
+from routes.session import router as session_router
 
 
 @asynccontextmanager
@@ -18,8 +19,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="TheoTax API",
-    description="Dual-POV Isometric City & Tax Policy Simulation Backend",
-    version="0.1.0",
+    description="Dual-POV 20x20 Isometric City & Living Fiscal Simulation Backend",
+    version="0.4.0",
     lifespan=lifespan,
 )
 
@@ -41,7 +42,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(session_router)
+
 
 @app.get("/health")
-def health_check() -> dict[str, str]:
+def health_check() -> Dict[str, str]:
     return {"status": "ok"}

@@ -18,9 +18,15 @@ class GameSession(Base):
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
     city_name = Column(String, nullable=False, default="Kota Kampus")
+    role = Column(String, nullable=False, default="government")       # government | civilian
+    game_mode = Column(String, nullable=False, default="campaign")    # campaign (12 bln) | sandbox
+    status = Column(String, nullable=False, default="active")         # active | term_complete | game_over_*
     current_turn = Column(Integer, nullable=False, default=1)
     balance_score = Column(Float, nullable=False, default=75.0)
     badges_json = Column(Text, nullable=False, default="[]")
+    world_json = Column(Text, nullable=False, default="{}")           # 20x20 ClusterUnit grid JSON
+    civilian_json = Column(Text, nullable=False, default="{}")        # CivilianState JSON
+    narrative_history_json = Column(Text, nullable=False, default="[]")  # Recent SimulationOutcome summaries
     created_at = Column(DateTime, nullable=False, default=_utc_now)
 
     city_states = relationship(
@@ -48,6 +54,7 @@ class CityState(Base):
     student_food_cost = Column(Float, nullable=False)
     student_happiness = Column(Float, nullable=False)
     protest_risk = Column(Float, nullable=False)
+    outcome_json = Column(Text, nullable=True)  # Optional SimulationOutcome snapshot for this month
     created_at = Column(DateTime, nullable=False, default=_utc_now)
 
     session = relationship("GameSession", back_populates="city_states")
@@ -61,6 +68,8 @@ class PolicyProposal(Base):
         String, ForeignKey("game_sessions.id"), nullable=False, index=True
     )
     user_goal = Column(Text, nullable=False)
+    revision_notes = Column(Text, nullable=True)
+    parent_proposal_id = Column(String, nullable=True)
     proposed_vat_rate = Column(Float, nullable=False)
     proposed_property_tax_rate = Column(Float, nullable=False)
     proposed_subsidy = Column(Float, nullable=False)

@@ -230,76 +230,69 @@ Landing page and in-game text MUST sound like it was written by Indonesian unive
 
 ---
 
-## 5. Database Architecture & Schema (Zero-Error Setup)
+## 5. Database Architecture & Schema (Supabase, Guest Mode)
 
-Use **SQLAlchemy ORM** with **SQLite (`theotax.db`)** by default so the project runs locally with **zero external database setup**. Switching to **Supabase (PostgreSQL)** later only requires changing `DATABASE_URL` in `.env`.
+**Single source of truth:** this is the only file that holds DB and schema detail. The three **Supabase (PostgreSQL)** tables below are applied in **Phase 1 via Supabase MCP**, with **Row Level Security (RLS) enabled** on each.
 
-### Database File Location
+* **Guest Mode:** every row belongs to a guest. `sessions.user_id = NULL` for all play. There is no login.
+* **Backend-only access:** only FastAPI talks to Supabase, using `SUPABASE_SERVICE_ROLE_KEY`. **Zero Supabase keys or client SDK in `frontend/`.** The service role bypasses RLS; the frontend scopes every call by the `localStorage` `session_id` it sends to FastAPI.
+* **RLS posture:** RLS is enabled and default-deny on all three tables. No anon/public policy is added, so no browser client can read or write — the only reader is the backend service role.
 
-* `backend/core/database.py` (engine, `SessionLocal`, `Base`, and `init_db()` called automatically on FastAPI startup).
-* `backend/models/db_models.py` (all 4 tables below).
+### Table Definitions (3 Tables)
 
-### Table Definitions
-
-#### 1. `game_sessions`
-
-| Column | Type | Description |
-| :--- | :--- | :--- |
-| `id` | `String (UUID, PK)` | Unique session ID (stored in browser `localStorage`) |
-| `city_name` | `String` | Default: `"Kota Kampus"` |
-| `current_turn` | `Integer` | Starts at `1` (Bulan 1–6) |
-| `balance_score` | `Float` | Gamification score (0–100) |
-| `badges_json` | `Text (JSON)` | Earned milestone badges |
-| `created_at` | `DateTime` | Auto-timestamp |
-
-#### 2. `city_states`
+#### 1. `sessions`
 
 | Column | Type | Description |
 | :--- | :--- | :--- |
-| `id` | `Integer (PK, Auto)` | Snapshot ID |
-| `session_id` | `String (FK -> game_sessions.id)` | Links to active game |
-| `turn` | `Integer` | Turn number |
-| `treasury` | `Float` | **Gov POV:** Kas Kota (juta Rp) |
-| `vat_rate` | `Float` | **Gov POV:** PPN (%) |
-| `property_tax_rate` | `Float` | **Gov POV:** Pajak Kos/Properti (%) |
-| `subsidy_allocation` | `Float` | **Gov POV:** Subsidi (juta Rp) |
-| `student_living_cost` | `Float` | **Student POV:** Living cost index |
-| `student_kos_cost` | `Float` | **Student POV:** Monthly kos rent (ribu Rp) |
-| `student_food_cost` | `Float` | **Student POV:** Monthly food cost (ribu Rp) |
-| `student_happiness` | `Float` | **Student POV:** `0.0` to `100.0` |
-| `protest_risk` | `Float` | **Shared:** `0.0` to `100.0` |
-| `created_at` | `DateTime` | Auto-timestamp |
+| `id` | `uuid (PK)` | Session ID; the `localStorage` `session_id` sent by the frontend |
+| `user_id` | `uuid (NULL)` | **Always `NULL` in Guest Mode** (reserved for a future login) |
+| `city_name` | `text` | Default: `"Kota Kampus"` |
+| `current_turn` | `int` | Starts at `1` (Bulan 1–12) |
+| `balance_score` | `float` | Gamification score (0–100) |
+| `badges` | `jsonb` | Earned milestone badges |
+| `active_pov` | `text` | **NEW.** `"WARGA"` or `"PEMERINTAH"` — the live POV |
+| `debt_balance` | `float` | **NEW.** Outstanding `Paylater/Pinjol` debt (ribu Rp) |
+| `pinjol_interest_rate` | `float` | **NEW.** Monthly compounding rate on `debt_balance` |
+| `upskill_level` | `int` | **NEW.** `AI Upskilling` progress level |
+| `petitions_inbox` | `jsonb` | **NEW.** Structured policy briefs sent from `WARGA` `PETISI` |
+| `city_state` | `jsonb` | Current economic snapshot (treasury, rates, costs, happiness, protest_risk) |
+| `created_at` | `timestamptz` | Auto-timestamp |
 
-#### 3. `policy_proposals`
-
-| Column | Type | Description |
-| :--- | :--- | :--- |
-| `id` | `String (UUID, PK)` | Unique `proposal_id` |
-| `session_id` | `String (FK -> game_sessions.id)` | Links to active game |
-| `user_goal` | `Text` | High-level instruction from Government POV |
-| `proposed_vat_rate` | `Float` | Agent's proposed PPN |
-| `proposed_property_tax_rate` | `Float` | Agent's proposed property tax |
-| `proposed_subsidy` | `Float` | Agent's proposed subsidy |
-| `projected_treasury` | `Float` | Deterministic output from `economy_engine.py` |
-| `projected_living_cost` | `Float` | Deterministic output from `economy_engine.py` |
-| `projected_protest_risk` | `Float` | Deterministic output from `economy_engine.py` |
-| `risk_level` | `String` | `"LOW"`, `"MEDIUM"`, or `"HIGH"` |
-| `status` | `String` | `"pending_approval"`, `"approved"`, or `"rejected"` |
-| `approval_token` | `String` | Secret token required by `POST /api/policy/approve` |
-| `ai_summary` | `Text` | Concise Indonesian explanation of Gov vs. Student trade-offs |
-| `created_at` | `DateTime` | Auto-timestamp |
-
-#### 4. `agent_logs`
+#### 2. `clusters`
 
 | Column | Type | Description |
 | :--- | :--- | :--- |
-| `id` | `Integer (PK, Auto)` | Log ID |
-| `proposal_id` | `String (FK -> policy_proposals.id)` | Links to specific proposal |
-| `step_number` | `Integer` | Sequential step (`1`, `2`, `3`, ...) |
-| `step_type` | `String` | `"DECOMPOSE"`, `"TOOL_CALL"`, `"TOOL_RESULT"`, or `"PROPOSAL"` |
-| `tool_name` | `String (Nullable)` | e.g., `"run_tax_scenario"` |
-| `detail_json` | `Text (JSON)` | Arguments, outputs, or reasoning text |
-| `created_at` | `DateTime` | Auto-timestamp |
+| `id` | `uuid (PK)` | Cluster/building row ID |
+| `session_id` | `uuid (FK -> sessions.id)` | Links to the guest session |
+| `cluster_key` | `text` | Map key, e.g. `"tile_4_8"` |
+| `name` | `text` | e.g. `"Klaster Kosan Melati"` |
+| `type` | `text` | `GOV` / `CAMPUS` / `RESIDENTIAL` / `COMMERCIAL` / `PUBLIC` / `ROAD` |
+| `level` | `int` | `1`–`3` |
+| `happiness` | `float` | `0`–`100` |
+| `agent_role` | `text` | **NEW.** Building's agent role (e.g. `"Warung"`, `"Kos"`, `"Campus"`) |
+| `reasoning_log` | `jsonb` | **NEW.** Concise per-building reasoning, emitted in the **same batched turn JSON**; shown when the player clicks the building |
+| `price_delta` | `float` | **NEW.** This turn's price change for the building (drives price-jump icons) |
+| `created_at` | `timestamptz` | Auto-timestamp |
+
+#### 3. `turn_history`
+
+| Column | Type | Description |
+| :--- | :--- | :--- |
+| `id` | `uuid (PK)` | Turn/proposal row ID (`proposal_id`) |
+| `session_id` | `uuid (FK -> sessions.id)` | Links to the guest session |
+| `turn` | `int` | Month number (`1`–`12`) |
+| `user_goal` | `text` | Free-text input for this turn |
+| `intent_type` | `text` | **NEW.** Classifier output: `EXECUTABLE_ACTION` / `GOAL_PLANNING` / `SENTIMENT_MOOD` |
+| `proposed_state` | `jsonb` | Deterministic projection from `economy_engine.py` |
+| `risk_level` | `text` | `"LOW"` / `"MEDIUM"` / `"HIGH"` |
+| `hitl_status` | `text` | **NEW.** `"pending_approval"` / `"approved"` / `"tweaked"` / `"rejected"` |
+| `approval_token` | `text` | **NEW.** Secret token required by `POST /api/policy/approve` (`403` if missing/invalid) |
+| `agent_logs` | `jsonb` | **NEW.** Ordered reasoning/tool-call steps (`DECOMPOSE` / `TOOL_CALL` / `TOOL_RESULT` / `PROPOSAL`) |
+| `causal_deltas` | `jsonb` | **NEW.** `KABAR KOTA` delta pills: `{ sisa_per_bulan, harga_warung, sentimen }` |
+| `copilot_overridden` | `boolean` | **NEW.** `true` when the player tweaked/rejected the co-pilot's plan (feeds Month 12 audit) |
+| `ai_summary` | `text` | Concise Indonesian explanation of the trade-off |
+| `mode` | `text` | `"gemini"` or `"fallback"` |
+| `created_at` | `timestamptz` | Auto-timestamp |
 
 ---
 
@@ -312,7 +305,7 @@ Use **SQLAlchemy ORM** with **SQLite (`theotax.db`)** by default so the project 
 ```txt
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
-sqlalchemy>=2.0.35
+supabase>=2.9.0
 pydantic>=2.9.0
 pydantic-settings>=2.6.0
 python-dotenv>=1.0.1
@@ -322,112 +315,145 @@ httpx>=0.27.0
 
 ### `backend/.env.example` (Safe to Commit to GitHub)
 
+All Supabase access is backend-only. **Never** put `SUPABASE_SERVICE_ROLE_KEY` (or any Supabase key) in `frontend/`.
+
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
-DATABASE_URL=sqlite:///./theotax.db
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your_service_role_key_here
 FRONTEND_ORIGIN=http://localhost:5173
 ```
 
 ---
 
-## 7. AI Integration & Zero-Error Fallback Contract
+## 7. AI Integration, Intent Routing & Zero-Error Fallback Contract
 
-1. **SDK:** Use the official `google-genai` Python SDK (`gemini-2.5-flash` model) with **Function Calling / Tool Calling**.
-2. **Tools Registered in `backend/agents/tools.py`:**
-   * `get_current_city_state(session_id: str)` → Queries `city_states` in SQLite.
-   * `run_tax_scenario(vat_rate: float, property_tax_rate: float, subsidy: float)` → Calls `calculate_next_state()` in `economy_engine.py`.
-   * `evaluate_protest_risk(living_cost: float, happiness: float)` → Returns `"LOW" | "MEDIUM" | "HIGH"`.
-3. **Structured Output & Logging:** Every tool call is logged into `agent_logs` before returning the final `PolicyProposal` to the frontend.
-4. **Automatic Fallback Mode:** If `GEMINI_API_KEY` is missing or the API throws a timeout/429 error, `orchestrator.py` automatically runs a **Deterministic Policy Planner** that still executes the exact same Python tools, writes to `agent_logs`, and creates a `pending_approval` proposal—flagging `mode: "fallback"` in the response so the UI stays 100% functional with zero crashes.
+### A. Intent Classifier (Every Free-Text Input)
 
----
+Before any tool runs, `POST /api/agent/classify` routes the player's free text into exactly one lane. This is what keeps TheoTax from being a chatbot wrapper and keeps token spend down.
 
-## 8. The 8-Phase Execution Roadmap
+| Intent | Meaning | Route |
+| :--- | :--- | :--- |
+| `EXECUTABLE_ACTION` | A concrete action with clear parameters | Runs the economic math tools directly |
+| `GOAL_PLANNING` | A multi-step/multi-month goal | Triggers the **HITL Financial Co-Pilot** (decompose → simulate → `pending_approval` card) |
+| `SENTIMENT_MOOD` | Venting, mood, or social chatter | Shifts morale or spawns neighbor dialogue — **never** spends economic tools |
 
-### Phase 1: Repository Foundation, `requirements.txt`, Database Init & Routing
+### B. HITL Financial Co-Pilot (`GOAL_PLANNING`)
 
-* **Tasks:**
-  1. Verify `.gitignore` excludes `node_modules/`, `dist/`, `venv/`, `__pycache__/`, `.env`, and `*.db`.
-  2. Configure Tailwind CSS in `frontend/` and install `react-router-dom`, `lucide-react`, and `phaser`.
-  3. Load `Pixelify Sans`, `IBM Plex Mono`, and `Inter` in `frontend/index.html`.
-  4. Set up `frontend/src/App.tsx` with routes `/` (`LandingPage`) and `/play` (`SimulationPage` placeholder).
-  5. Generate `backend/requirements.txt` and `backend/.env.example` (Section 6), then create `backend/core/database.py` and `backend/models/db_models.py` (Section 5).
-  6. Set up `backend/main.py` with CORS, automatic `init_db()` on startup, and `GET /health`.
-* **Definition of Done:** `pip install -r requirements.txt`, `npm run dev`, and `uvicorn main:app --reload` all succeed with zero errors; `theotax.db` is auto-created with all 4 tables.
+1. **Decompose** the multi-month goal into ordered sub-steps.
+2. **Simulate** with the Python math tools below, logging each step to `turn_history.agent_logs`.
+3. **Return a card** (`status = "pending_approval"`) with an `approval_token` and the three actions **`Approve / Tweak / Reject`**. The backend returns **`403 Forbidden`** if the token is missing or invalid. A `Tweak` or `Reject` sets `turn_history.copilot_overridden = true`.
 
-### Phase 2: Design System & Hybrid Dual-POV Landing Page (`/`)
+### C. Tools Registered in `backend/agents/tools.py`
 
-* **Tasks:**
-  1. Build reusable sharp-edged UI primitives (`Button`, `StatusBadge`, `PanelCard`, `DialogBox`) following Section 3 tokens.
-  2. Implement `frontend/src/pages/LandingPage.tsx`:
-     * **Top Nav:** Pixel `THEOTAX` wordmark, uppercase `font-pixel` links, terracotta pixel CTA.
-     * **Hero:** Sunset backdrop with a cream pixel card, large `font-pixel` uppercase headline, terracotta `▶ MULAI SIMULASI` pixel button, pixel sun and skyline.
-     * **ALIF-Style Dialog Strip:** Interactive RPG dialog box (`LANJUT ▶`) contrasting **POV Mahasiswa Kos** and **POV Pemerintah / Dewan Penasihat AI**.
-     * **Dual-POV Showcase:** Side-by-side cards showing **POV Pemerintah** vs. **POV Mahasiswa**.
-     * **Quest Log (4 Langkah Agentic AI)**, **World Map (4 Zona Kota)**, and **Press Start Footer CTA**.
-  3. Audit all Indonesian copy against Section 4 (Anti-AI-Slop Rule).
-* **Definition of Done:** Responsive on desktop/laptop, zero console errors, consistent cream/ink pixel-art aesthetic (Section 3).
+* `get_current_city_state(session_id: str)` → Reads the session's `city_state` from Supabase.
+* `run_tax_scenario(vat_rate: float, property_tax_rate: float, subsidy: float)` → Calls `calculate_next_state()` in `economy_engine.py`.
+* `evaluate_protest_risk(living_cost: float, happiness: float)` → Returns `"LOW" | "MEDIUM" | "HIGH"`.
 
-### Phase 3: Phaser 3 Isometric Grid Engine (`CityScene.ts`)
+### D. Token-Efficient Batched Multi-Agent Output
 
-* **Tasks:**
-  1. Create `frontend/src/game/types.ts` matching `CityState` and `ActivePOV` (`"government" | "student"`).
-  2. Build `frontend/src/game/scenes/CityScene.ts` using the exact 6x6 isometric projection and 4 zones in Section 2C.
-  3. Implement `updateCityVisuals(state: CityState, activePov: ActivePOV)` for protest/growth animations and POV zone highlighting.
-  4. Build `frontend/src/components/PhaserGame.tsx` as the React ↔ Phaser bridge.
-* **Definition of Done:** `/play` renders the isometric city smoothly; state updates and POV toggles update the canvas without recreating the Phaser instance.
+After approval, the **AI World Director** produces **one single batched JSON turn call** that contains the city-wide outcome **and** concise `reasoning_log` entries for the key buildings (Warung, Kos, Campus) together. It is **never** one LLM call per building. Each entry is saved to `clusters.reasoning_log` and shown when the player clicks that building in Phaser 3.
 
-### Phase 4: Deterministic Economy Engine & Session API
+### E. Automatic Fallback Mode (Phase 2 logic IS the fallback)
 
-* **Tasks:**
-  1. Create `backend/schemas/policy.py` (Pydantic models matching Section 2D).
-  2. Implement `backend/engine/economy_engine.py` using the exact formulas in Section 2B and `INITIAL_CITY_STATE` in Section 2A.
-  3. Implement `POST /api/session/start` and `GET /api/session/{session_id}`.
-* **Definition of Done:** Starting a session writes Turn 1 to `theotax.db`, and refreshing `/play` restores the exact saved state.
-
-### Phase 5: Agentic AI Orchestrator (Gemini Tool Calling + Fallback)
-
-* **Tasks:**
-  1. Create `backend/agents/tools.py` (`get_current_city_state`, `run_tax_scenario`, `evaluate_protest_risk`).
-  2. Create `backend/agents/orchestrator.py` (Gemini tool-calling loop + automatic deterministic fallback).
-  3. Implement `POST /api/agent/propose` writing to `agent_logs` and `policy_proposals` (`status = "pending_approval"`).
-* **Definition of Done:** Calling `/api/agent/propose` populates `agent_logs` and `policy_proposals` with zero unhandled exceptions (with or without an API key).
-
-### Phase 6: Hard Human-in-the-Loop (HITL) Approval Gate
-
-* **Tasks:**
-  1. Implement `POST /api/policy/approve` (validates `approval_token`, returns `403` if invalid, increments `current_turn`, inserts new `city_states` row, evaluates win/lose & badges).
-  2. Implement `POST /api/policy/reject`.
-  3. Build `frontend/src/components/ApprovalGate.tsx` showing **Before vs. After** impact for both POVs, expandable `agent_logs`, and sharp **Approve & Terapkan** / **Tolak** buttons.
-* **Definition of Done:** Approving updates `theotax.db` and animates Phaser; rejecting leaves the city unchanged.
-
-### Phase 7: Full Dual-POV Integration, Gamification & "Judge Mode"
-
-* **Tasks:**
-  1. Create `frontend/src/services/api.ts` connecting all endpoints in Section 2D.
-  2. Build the **POV Switcher** (`POV PEMERINTAH` | `POV MAHASISWA`) in `SimulationPage.tsx` with `TaxControlPanel.tsx`, `ApprovalGate.tsx`, `StudentStats.tsx` (*Dompet Bulanan*), and ALIF-style **Suara Mahasiswa** dialog box.
-  3. Display **Skor Keseimbangan Kota**, **Turn Counter (Bulan 1–6)**, **Badges**, and **Game Over / Term Complete** modal.
-  4. Add the 3-button **"Judge Mode" Preset Scenarios** bar (Safe, High-Risk, Pro-Mahasiswa).
-* **Definition of Done:** A judge can open `/play`, click 1 preset scenario, watch reasoning + tool calls, Approve/Reject, toggle POVs, and see the city react in under 3 minutes.
-
-### Phase 8: Polish, Error Handling & Demo Readiness
-
-* **Tasks:**
-  1. Verify loading states, error handling, `npm run build`, and `uvicorn main:app` with zero warnings/errors.
-  2. Verify visual consistency between `/` and `/play`.
-  3. Verify `.env` and `theotax.db` are ignored by Git.
-  4. Write a crisp `README.md` with setup steps and mapping to the 4 Agentic AI criteria.
-* **Definition of Done:** Full 3-minute demo runs end-to-end with zero errors.
+If `GEMINI_API_KEY` is missing or the API throws a timeout/429 error, `orchestrator.py` automatically runs the **deterministic planner** (the same logic built and locked in Phase 2). It executes the same Python tools, writes the same `agent_logs`, produces the same batched cluster logs, and creates a `pending_approval` proposal — flagging `mode: "fallback"` so the UI stays 100% functional with zero crashes during judging.
 
 ---
 
-## 9. How to Prompt Antigravity / GitHub Copilot Per Phase
+## 8. Backend & Agentic AI Architecture (Locked Before Phase 2/3)
+
+This section locks the backend AI pipeline so Phase 2 (mock) and Phase 3 (live Gemini) share one contract.
+
+### A. AI Orchestration Pipeline (`backend/agents/`)
+
+**Step 1 — Intent Classifier (Structured JSON).** Every free-text input first hits a lightweight classifier that returns:
+
+```json
+{ "intent_type": "EXECUTABLE_ACTION | GOAL_PLANNING | SENTIMENT_MOOD", "confidence": 0.0, "extracted_params": {} }
+```
+
+* `EXECUTABLE_ACTION` → run the economic math tools directly with `extracted_params`.
+* `GOAL_PLANNING` → hand off to the HITL Financial Co-Pilot (Step 2).
+* `SENTIMENT_MOOD` → **bypasses all economic math tools**; returns only a small **morale delta** + **ambient neighbor dialogue**.
+
+**Step 2 — HITL Financial Co-Pilot (Tool Calling + Hard Gate).** Triggered on `GOAL_PLANNING`. Gemini 2.5 Flash **decomposes** the goal and calls deterministic Python tools:
+
+* `simulate_cashflow_projection(...)`
+* `evaluate_debt_risk(...)`
+* `propose_monthly_plan(...)`
+
+The backend saves the turn as `hitl_status = "pending_approval"` with a **cryptographic `approval_token`** and **pauses turn resolution** until the player calls `POST /api/turn/confirm` with `approve` / `tweak` / `reject`. A **missing or invalid `approval_token` MUST return `403 Forbidden`**. `tweak` / `reject` set `turn_history.copilot_overridden = true`.
+
+**Step 3 — Batched Multi-Agent World Director (1× LLM Call per Turn).** To minimize tokens and latency, each resolved turn uses a **single structured JSON call** that generates, together:
+
+* `kabar_kota` headline + `causal_deltas` (`sisa_bln`, `harga_warung_pct`, `sentimen_mahasiswa`),
+* `building_reasoning_logs` array for key NPC agents (`warung`, `kos`, `campus`, `neighbor`) → persisted to `clusters.reasoning_log`,
+* Civic workflow outcomes: `KOMUNITAS` (bulk-grocery negotiation), `PETISI` (policy brief pushed to `sessions.petitions_inbox`), `DEMO` (traffic + approval impact).
+
+### B. Strict Separation — Python Does the Math, AI Does the Reasoning
+
+All financial arithmetic runs **deterministically inside `backend/engine/`**: the `PPN 13% / Pajak Kos 6%` stress-test, `Paylater/Pinjol` compounding interest, savings, APBD, and inflation. **Gemini only** interprets intent, invokes tools, and synthesizes multi-agent reasoning/narratives — it never computes the numbers itself.
+
+### C. Locked FastAPI Contract (Phase 2 Mock → Phase 3 Live Gemini)
+
+The JSON response schemas are **identical** across Phase 2 (deterministic mock) and Phase 3 (live Gemini 2.5 Flash) for:
+
+* `POST /api/session/start`
+* `POST /api/turn/action`
+* `POST /api/turn/confirm`
+* `POST /api/pov/switch`
+* `GET /api/session/{id}/audit` (Month 12 Reflection & Policy Audit)
+
+Swapping mock → live must require **no frontend change**.
+
+### D. Competition-Safe Automatic Fallback
+
+Every Gemini 2.5 Flash call is wrapped in a **timeout + error handler** (≈ 8–10s timeout, plus rate-limit/error catch) that **seamlessly falls back to the Phase 2 deterministic engine**, so live judging demos never crash. The fallback emits the same schema with `mode: "fallback"`.
+
+---
+
+## 9. Locked 3-Phase Token-Saving Roadmap
+
+This order exists to **burn zero Gemini tokens until the whole game is proven deterministic**. Phases 1 and 2 spend no LLM tokens; only Phase 3 does.
+
+### Phase 1 (Current) — Supabase DB Setup & Deterministic Backend
+
+* **Tasks:**
+  1. Apply the full schema (`sessions`, `clusters`, `turn_history` — Section 5) **via Supabase MCP**, with **RLS enabled** (default-deny) and **all new columns** present.
+  2. Wire FastAPI to Supabase using `SUPABASE_SERVICE_ROLE_KEY` (backend-only; zero keys in `frontend/`).
+  3. Implement every endpoint in Section 2D in **deterministic/mock mode** — the intent classifier, co-pilot, World Director, and batched cluster logs all run from hand-written deterministic logic. **0 Gemini tokens burned.**
+  4. Guest Mode wiring: `POST /api/session/start` creates/loads a `sessions` row with `user_id = NULL` keyed by the `localStorage` `session_id`.
+* **Definition of Done:** The three tables exist in Supabase with RLS and all new columns; `uvicorn main:app --reload` serves a full deterministic turn loop (classify → propose → approve/tweak/reject → batched cluster logs → audit) with zero Gemini calls and zero errors.
+
+### Phase 2 — UI & Gameplay Loop Lock (against the deterministic backend)
+
+* **Tasks:**
+  1. Build the **Dual-POV Switcher** (`WARGA` ⇄ `PEMERINTAH`) — top-bar toggle and Town-Hall click.
+  2. Build the **Intent Classifier & HITL Financial Co-Pilot UI** (`Approve / Tweak / Reject` card with cash-flow forecast).
+  3. Build **inspectable building logs** (click Warung/Kos/Campus → `reasoning_log`).
+  4. Build the **civic workflows** (`KOMUNITAS`, `PETISI`, `DEMO`) and their map feedback.
+  5. Build **`Paylater / Pinjol`**, **`AI Upskilling`**, micro-shocks, and the **Month 12 Reflection & Policy Audit** screen.
+  6. **HUD polish:** causal delta pills in `KABAR KOTA`; fix the bottom-left control-hint overlap with the Rara HUD panel; label the aggressive preset `Skenario Stres 2027`.
+  7. **Top-bar cleanup — remove the `API` status badge:** Delete the green **`API`** status badge/button (the one next to the **`MAHASISWA`** role badge and the recenter icon on the top-right HUD bar) from the player-facing UI. After this, the top bar shows **only** clean gameplay controls: **`MAHASISWA`** (role badge), the **recenter icon**, **`GANTI PERAN`**, and **`BERANDA`**. Any API/backend connection health check stays **internal only** (console / dev logs) and is **never** rendered as a HUD badge.
+* **Definition of Done:** A judge can play all 12 months end-to-end — both POVs, every workflow, the audit — entirely on the deterministic backend, with zero console errors and zero Gemini tokens.
+
+### Phase 3 — Gemini 2.5 Flash Integration
+
+* **Tasks:**
+  1. In `backend/agents/`, swap the deterministic mocks for **live Gemini 2.5 Flash tool calling** plus the **single batched multi-agent JSON output**.
+  2. Keep the Phase 2 deterministic logic wired as the **automatic competition fallback** (`mode: "fallback"`) — it runs whenever the key is missing or the API times out / rate-limits.
+* **Definition of Done:** With a key, turns run on live Gemini; with the key removed or the API failing, the exact same loop runs deterministically with no crash and no visible break.
+
+---
+
+## 10. How to Prompt Antigravity / GitHub Copilot Per Phase
 
 Copy and paste this template whenever starting a new phase:
 
 ```text
 Read THEOTAX_DEVELOPMENT_PLAN.md.
-We are currently on Phase [X].
-Follow all Guardrails (Section 0), Core Game Concept & Replication Blueprint (Sections 1–2), Visual Design System (Section 3), Anti-AI-Slop Copywriting (Section 4), and Database/AI contracts (Sections 5–7).
+We are currently on Phase [1 | 2 | 3].
+Follow all Guardrails (Section 0, incl. Guest Mode & backend-only Supabase), Core Game Concept (Section 1), Replication Blueprint (Section 2), Visual Design System (Section 3), Anti-AI-Slop Copywriting (Section 4), Supabase schema (Section 5), and Intent/AI contracts (Section 7).
 Implement ONLY the tasks listed in Phase [X] and verify the Definition of Done before moving on.
+Phases 1 and 2 must burn ZERO Gemini tokens.
 ```

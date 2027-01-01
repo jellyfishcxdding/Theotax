@@ -29,15 +29,33 @@ Di POV ini, game **selalu berhenti di fase `pending_decision` (HITL Gate)** seti
 Pemain mengatur alokasi bulanan sebelum merespons kebijakan:
 
 1. **Pola Makan:** `HEMAT` (`0.85×` biaya, `well_being -4`) | `NORMAL` (`1.0×` biaya) | `NYAMAN` (`1.25×` biaya, `well_being +6`).
-2. **Alokasi Waktu:** `KULIAH` (`Rp0`, `well_being +5`) | `PART_TIME` (`+Rp450.000/bln` di UMKM, `well_being -6`).
+2. **Alokasi Waktu (3 pilihan):**
+   * `KULIAH` (`Rp0`, `well_being +5`) — fokus akademik.
+   * `PART_TIME` (`+Rp450.000/bln` di UMKM, `well_being -6`) — pemasukan cepat.
+   * `AI_UPSKILLING` (**NEW**) — tukar waktu & sedikit biaya kursus sekarang untuk menaikkan `upskill_level`; tiap level menambah daya penghasilan `PART_TIME` di bulan berikutnya (investasi jangka menengah).
+
+### B.1. Jebakan Finansial Modern (2026 Digital Economy)
+
+* **`PAYLATER / PINJOL` (Jebakan Utang — NEW):** Tombol ini **hanya muncul saat `Sisa/bln < 0`**. Sekali ambil, ia menutup kekurangan bulan ini tetapi menambah `debt_balance` yang **berbunga berbunga (snowball)** tiap bulan (`pinjol_interest_rate`). Jika dibiarkan, memicu **debt spiral** yang dicatat untuk Audit Bulan 12 dan bisa berujung *Game Over*.
+* **Micro-Shocks Tak Terduga (NEW):** Kejadian kecil acak yang menguji anggaran, misalnya **laptop rusak**, **tagihan medis mendadak**, atau **kiriman keluarga telat/berkurang**. Muncul sebagai kejutan di awal bulan sebelum pemain memutuskan.
 
 ### C. Aksi Sipil & Input Bebas (*Free-Text HITL Response*)
 
-Saat kebijakan AI Pemerintah diumumkan, pemain bisa memilih salah satu **Aksi Cepat** ATAU **mengetik aksi sendiri**:
+Saat kebijakan AI Pemerintah diumumkan, pemain bisa memilih salah satu **Aksi Sipil Sistemik** ATAU **mengetik aksi sendiri**. Ketiga aksi cepat ini punya efek nyata di sistem, bukan sekadar teks:
 
-* **Aksi Cepat:** `Tanda Tangani Petisi` | `Ikut Demo di Kampus` | `Bantu Komunitas UMKM` | `Fokus Bertahan Hidup`.
-* **Aksi Bebas (*Free-Text*):** Pemain bebas mengetik strategi apa pun (misal: *"Ajak 4 teman kos patungan masak bareng di dapur umum"* atau *"Bikin thread viral soal mahalnya pajak kos sambil mention Wali Kota"*).
-* **Resolusi Non-Hardcoded oleh AI World Director:** Gemini mengevaluasi kelogisan dan kreativitas aksi pemain terhadap kondisi kota saat ini, lalu mengembalikan JSON konsekuensi nyata (apakah berhasil menekan biaya makan, menaikkan solidaritas klaster, membuat AI Pemerintah melunak bulan depan, atau justru memicu *burnout*).
+* **`KOMUNITAS`** — **negosiasi patungan belanja grosir** dengan agen warga tetangga; berhasil → **biaya makan bulanan klaster turun**.
+* **`PETISI`** — mengumpulkan keluhan sedistrik menjadi **brief kebijakan terstruktur** dan mengirimnya ke **`petitions_inbox` milik mode Pemerintah** untuk ditanggapi.
+* **`DEMO`** — **menurunkan trafik bisnis**, **memunculkan mini-crowd di dekat Balai Kota** di peta Phaser, dan **menjatuhkan approval** pemerintah.
+
+* **Aksi Bebas (*Free-Text*) → Intent Classifier:** Teks bebas pemain (misal: *"Ajak 4 teman kos patungan masak bareng di dapur umum"*) diklasifikasikan lebih dulu (`EXECUTABLE_ACTION` / `GOAL_PLANNING` / `SENTIMENT_MOOD`) sebelum dieksekusi AI World Director. Hanya `EXECUTABLE_ACTION` dan `GOAL_PLANNING` yang menyentuh ekonomi.
+
+### C.1. HITL Financial Co-Pilot (UX — untuk input `GOAL_PLANNING`)
+
+Saat pemain mengetik tujuan banyak-langkah (misal: *"Aku mau tetap bisa nabung Rp500rb/bln sampai Bulan 12 walau pajak naik"*), intent `GOAL_PLANNING` memicu **HITL Financial Co-Pilot**. Co-Pilot:
+
+1. Memecah tujuan jadi langkah bulanan dan menjalankan **forecast arus kas (cash-flow)**.
+2. Menampilkan **kartu aksi `Approve / Tweak / Reject`** berisi ringkasan rencana + proyeksi `Sisa/bln` tiap bulan.
+3. **`Approve`** menerapkan rencana (butuh `approval_token`); **`Tweak`** membuka input syarat tambahan lalu Co-Pilot menyusun ulang; **`Reject`** membatalkan. `Tweak`/`Reject` menandai giliran sebagai *co-pilot overridden* untuk Audit Bulan 12.
 
 ---
 
@@ -54,12 +72,17 @@ Saat kebijakan AI Pemerintah diumumkan, pemain bisa memilih salah satu **Aksi Ce
 │    [Floating Pixel Tooltip + Quote Warga AI]      │ Sisa     : +Rp450rb │
 │                                                   ├─────────────────────┤
 │                                                   │ HITL RESPONS WARGA  │
-│                                                   │ - Pola Makan / Kerja│
-│                                                   │ - Aksi Cepat / Ketik│
+│                                                   │ - Pola Makan / Waktu│
+│                                                   │   (Kuliah/Part/Upsk)│
+│                                                   │ - Komunitas/Petisi/ │
+│                                                   │   Demo / Ketik      │
+│                                                   │ - [Pinjol] (jika <0)│
 ├───────────────────────────────────────────────────┴─────────────────────┤
-│  BERITA AI BALAI KOTA: "Pajak properti naik 2%..."   | [KIRIM RESPONS]  │  <-- Bottom Policy Feed
+│  KABAR KOTA: "Pajak properti naik 2%"  [Sisa/bln ▼][Harga Warung ▲][Sentimen ▼] │  <-- Delta Pills
 └─────────────────────────────────────────────────────────────────────────┘
 ```
+
+> **HUD Overlap Fix (NEW):** Reposisi *control hint* kiri-bawah (`WASD geser · Scroll zoom · Klik klaster`) agar **tidak pernah menimpa panel HUD Rara** (dompet/well-being). Tempatkan hint sebagai strip tipis di dasar kanvas peta atau geser ke atas panel bawah, bukan menumpuk di pojok kiri-bawah panel Rara.
 
 ---
 
@@ -72,8 +95,9 @@ export interface CivilianState {
   savings: number;              // Default: 1500 (ribu Rp = Rp1.500.000)
   wellBeing: number;            // 0 - 100 (Default: 75)
   mealPlan: 'HEMAT' | 'NORMAL' | 'NYAMAN';
-  workMode: 'KULIAH' | 'PART_TIME';
+  workMode: 'KULIAH' | 'PART_TIME' | 'AI_UPSKILLING';
   civicAction: 'NONE' | 'PETISI' | 'DEMO' | 'KOMUNITAS' | 'CUSTOM';
+  usedPaylater?: boolean;       // true jika ambil Paylater/Pinjol bulan ini (muncul saat Sisa/bln < 0)
   customActionText?: string;    // Input free-text pemain untuk dievaluasi AI World Director
   lastPolicyHeadline: string;   // Pengumuman kebijakan dinamis dari AI Pemerintah
   lastOutcomeNarrative: string; // Konsekuensi dinamis dari aksi pemain bulan lalu
@@ -98,8 +122,11 @@ export interface CivilianState {
 
 ## 6. Checklist Implementasi (Untuk Antigravity / Copilot)
 
-* \[ \] `RoleSelectionModal.tsx`: Layar pilih peran (`GOVERNMENT` vs `CIVILIANS`) saat masuk `/play`.
-* \[ \] `CitizenTopBar.tsx` & `CitizenWalletPanel.tsx`: Top bar tabungan/well-being + panel dompet bulanan + form **HITL Respons Warga** (pilihan cepat + input *free-text*).
-* \[ \] `POST /api/civilian/respond`: Endpoint FastAPI yang memanggil `world_director.py` untuk mengevaluasi aksi pemain secara dinamis (dengan Pydantic clamping & fallback).
-* \[ \] `CityScene.ts` (Civilian Mode): Pin `RUMAHMU`, klik klaster kos lain untuk pindah, dan update *hover tooltip* dinamis dari hasil AI.
-* \[ \] `PolicyNewsTicker.tsx`: Menampilkan `lastPolicyHeadline` dan `lastOutcomeNarrative` dari AI World Director.
+* \[ \] `RoleSelectionModal.tsx`: Layar pilih peran (`WARGA` vs `PEMERINTAH`) saat masuk `/play` (Guest Mode, tanpa login).
+* \[ \] `CitizenTopBar.tsx` & `CitizenWalletPanel.tsx`: Top bar tabungan/well-being + panel dompet bulanan + form **HITL Respons Warga** (Pola Makan, Waktu `KULIAH`/`PART_TIME`/`AI_UPSKILLING`, aksi `KOMUNITAS`/`PETISI`/`DEMO`, input *free-text*).
+* \[ \] **Tombol `PAYLATER/PINJOL`**: hanya render saat `Sisa/bln < 0`; terapkan bunga *snowball* dan catat momen debt spiral.
+* \[ \] **`FinancialCoPilotCard.tsx`**: kartu `Approve / Tweak / Reject` dengan forecast arus kas untuk input `GOAL_PLANNING`.
+* \[ \] **Micro-shocks**: injeksi event acak (laptop rusak / tagihan medis / kiriman telat) di awal bulan.
+* \[ \] **Delta Pills `KABAR KOTA`**: tampilkan `Sisa/bln`, `Harga Warung`, `Sentimen`.
+* \[ \] **HUD overlap fix**: reposisi control hint kiri-bawah agar tidak menimpa panel HUD Rara.
+* \[ \] `CityScene.ts` (Civilian Mode): Pin `RUMAHMU`, klik klaster kos lain untuk pindah, update *hover tooltip* dinamis, dan **klik Balai Kota untuk pindah ke POV `PEMERINTAH`**.

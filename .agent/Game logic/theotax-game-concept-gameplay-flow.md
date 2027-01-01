@@ -17,7 +17,7 @@ Begitu pemain masuk ke `/play`, muncul layar **Pilih Peran (Role Selection)** de
   *"Kamu baru dilantik sebagai Wali Kota di kota pendidikan yang sedang tumbuh. Kas daerah tipis, kosan mulai padat, dan kampus butuh infrastruktur. Bangun kota ini, atur pajak dengan bijak, dan putuskan rekomendasi Dewan Penasihat AI sebelum warga turun ke jalan."*
 * **Gameplay Utama:**
   * Membangun jalan, melakukan *zoning* **Hunian/Kosan (R)**, **UMKM/Warung (C)**, dan **Fasilitas Publik/Kampus/Taman (P)**.
-  * Mengatur **Tarif Pajak (PPN, Pajak Properti/Kos)** dan **Subsidi** atau memberi target makro ke **Dewan Penasihat AI**.
+  * Mengatur **Tarif Pajak (PPN, Pajak Properti/Kos)** dan **Subsidi** atau memberi target makro ke **Dewan Penasihat AI**. Preset pajak paling agresif diberi label eksplisit **`Skenario Stres 2027 (PPN 13% · Pajak Kos 6%)`** (merujuk konteks PPN Indonesia 2026).
   * Melewati **HITL Approval Gate** (*Approve*, *Revisi*, atau *Tolak*) sebelum **AI World Director** menghitung konsekuensi organik ke seluruh kota.
 * **Tujuan:** Mengembangkan populasi dan level kota selama 12 bulan tanpa bangkrut (`Kas <= 0`) atau memicu kerusuhan (`Risiko Demo >= 85`).
 
@@ -30,6 +30,42 @@ Begitu pemain masuk ke `/play`, muncul layar **Pilih Peran (Role Selection)** de
   * Mengelola **Dompet Bulanan** (Sewa Kos, Makan Warteg, Tabungan) dan **Well-Being**.
   * Melewati **HITL Decision Gate (Respons Warga):** Memilih aksi strategis (kerja part-time, pindah kos, petisi/demo) **atau mengetik aksi bebas (*free-text*)** yang dievaluasi langsung secara dinamis oleh **AI World Director**.
 * **Tujuan:** Bertahan 12 bulan tanpa kehabisan uang (`Tabungan < 0`) dan menjaga *Well-being* tetap di atas ambang kritis.
+
+---
+
+> **Catatan lingkup:** File ini memegang **alur giliran inti** dan **sistem agentic bersama** kedua POV. Semua detail teknis & skema database hanya ada di `THEOTAX_DEVELOPMENT_PLAN.md`. Detail khas tiap POV ada di `theotax-government-pov-plan.md` dan `theotax-civilian-pov-plan.md`.
+
+> **Akses:** Guest Mode — tanpa login. Pemain langsung `Landing / → /play → Pilih Peran / Bulan 1`. Sesi tersimpan di Supabase lewat `session_id` di `localStorage`.
+
+---
+
+## 1b. Sistem Agentic Bersama (Shared Systems — Berlaku di Kedua POV)
+
+### A. Intent Classifier 3-Arah (untuk Setiap Input Teks Bebas)
+
+Setiap kali pemain mengetik, backend mengklasifikasikan teks lebih dulu — inilah yang membuat TheoTax bukan sekadar *chatbot wrapper* dan menekan pemakaian token:
+
+| Intent | Arti | Dialirkan ke |
+| :--- | :--- | :--- |
+| `EXECUTABLE_ACTION` | Aksi konkret dengan parameter jelas | Langsung menjalankan **tool matematika ekonomi** |
+| `GOAL_PLANNING` | Tujuan banyak-langkah / banyak-bulan | Memicu **HITL Financial Co-Pilot** (decompose → simulasi → kartu `pending_approval`) |
+| `SENTIMENT_MOOD` | Curhat, emosi, obrolan sosial | Menggeser *morale* atau memunculkan dialog tetangga — **tidak pernah** memanggil tool ekonomi |
+
+### B. Live Dual-POV Switching (`WARGA` ⇄ `PEMERINTAH`)
+
+Pemain bisa berpindah sudut pandang kapan saja tanpa kehilangan state: lewat **toggle di top bar** atau dengan **klik Balai Kota (Town Hall)** di peta Phaser 3. Kota sama, dua pengalaman berbeda. POV aktif disimpan di `sessions.active_pov`.
+
+### C. Inspectable Multi-Agent Buildings (Hemat Token)
+
+Bangunan kunci (**Warung**, **Kos**, **Campus**) punya `reasoning_log` ringkas yang dibuat AI World Director **dalam satu respons JSON giliran yang sama (batched)** — bukan satu panggilan LLM per bangunan. Klik bangunan di peta → React menampilkan `reasoning_log`-nya (dari `clusters.reasoning_log`).
+
+### D. Causal Delta Pills di `KABAR KOTA`
+
+Setiap giliran, panel berita kota (`KABAR KOTA`) menampilkan tiga *pill* dampak ringkas agar sebab-akibat langsung terbaca: **`Sisa/bln`**, **`Harga Warung`**, dan **`Sentimen`** (dari `turn_history.causal_deltas`).
+
+### E. Month 12 Reflection & Policy Audit
+
+Di akhir Bulan 12, game menampilkan audit yang dirangkum: **total tabungan bersih setahun**, **momen debt spiral** (saat `Paylater/Pinjol` berbunga), **dampak override AI co-pilot** (giliran saat pemain men-*tweak*/menolak usulan AI), dan **kebijakan dengan pukulan terbesar**.
 
 ---
 
@@ -125,6 +161,6 @@ export interface ClusterUnit {
 * **POV Government:** `Kas Kota <= 0` (*Kota Bangkrut*) **atau** `Risiko Demo >= 85` (*Kerusuhan Massal*).
 * **POV Civilians:** `Tabungan < 0` (*Gagal Bayar Kos*) **atau** `Well-being <= 10` (*Burnout*).
 
-### Tamat (Bulan 12 Selesai)
+### Tamat (Bulan 12 Selesai) — Month 12 Reflection & Policy Audit
 
-Menampilkan **Laporan Akhir Tahun Kota Kampus** (ringkasan naratif yang juga dirangkum oleh AI berdasarkan sejarah 12 bulan), **Skor Keseimbangan (0–100)**, dan **Badges** (*Arsitek Kota*, *Kas Surplus*, *Sahabat Mahasiswa*, *Negosiator Andal*).
+Menampilkan **Laporan Akhir Tahun Kota Kampus**: ringkasan naratif + **Policy Audit** berisi **total tabungan bersih**, **momen debt spiral** (`Paylater/Pinjol`), **dampak override AI co-pilot**, dan **kebijakan dengan pukulan terbesar**; ditambah **Skor Keseimbangan (0–100)** dan **Badges** (*Arsitek Kota*, *Kas Surplus*, *Sahabat Mahasiswa*, *Negosiator Andal*, *Bebas Pinjol*).

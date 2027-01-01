@@ -13,8 +13,7 @@ from schemas.outcome import SimulationOutcomeSchema
 
 
 def _has_real_gemini_key() -> bool:
-    key = (settings.GEMINI_API_KEY or "").strip()
-    return bool(key) and key != "your_gemini_api_key_here" and len(key) > 15
+    return settings.has_gemini_key
 
 
 def generate_monthly_gov_announcement(

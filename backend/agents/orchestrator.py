@@ -7,16 +7,22 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session
 
+from types import SimpleNamespace
+
 from agents.tools import evaluate_protest_risk, get_current_city_state, run_tax_scenario
 from core.config import settings
+from core.supabase_store import (
+    create_proposal_in_supabase,
+    fetch_proposal_from_supabase,
+    is_supabase_enabled,
+)
 from engine.constants import PROP_TAX_MAX, PROP_TAX_MIN, SUBSIDY_MAX, SUBSIDY_MIN, VAT_MAX, VAT_MIN
 from engine.economy_engine import clamp
 from models.db_models import AgentLog, PolicyProposal
 
 
 def _has_real_gemini_key() -> bool:
-    key = (settings.GEMINI_API_KEY or "").strip()
-    return bool(key) and key != "your_gemini_api_key_here" and len(key) > 15
+    return settings.has_gemini_key
 
 
 def _extract_explicit_numbers(text: str) -> Dict[str, float]:
@@ -362,13 +368,23 @@ def create_policy_proposal(
     persist `PolicyProposal` (`status='pending_approval'`) + `AgentLog` rows,
     and return the HITL payload ready for human review.
     """
-    prior_proposal: Optional[PolicyProposal] = None
+    prior_proposal: Any = None
     if parent_proposal_id:
-        prior_proposal = (
-            db.query(PolicyProposal)
-            .filter(PolicyProposal.id == parent_proposal_id, PolicyProposal.session_id == session_id)
-            .first()
-        )
+        if is_supabase_enabled():
+            p_row = fetch_proposal_from_supabase(parent_proposal_id)
+            if p_row and str(p_row.get("session_id")) == session_id:
+                pol = p_row.get("proposed_policy") or {}
+                prior_proposal = SimpleNamespace(
+                    proposed_vat_rate=float(pol.get("vat_rate", 11.0)),
+                    proposed_property_tax_rate=float(pol.get("property_tax_rate", 5.0)),
+                    proposed_subsidy=float(pol.get("subsidy_allocation", 150.0)),
+                )
+        else:
+            prior_proposal = (
+                db.query(PolicyProposal)
+                .filter(PolicyProposal.id == parent_proposal_id, PolicyProposal.session_id == session_id)
+                .first()
+            )
 
     current_snap = get_current_city_state(db, session_id)
     mode = "fallback"
@@ -415,49 +431,71 @@ def create_policy_proposal(
         }
     )
 
-    proposal = PolicyProposal(
-        session_id=session_id,
-        user_goal=user_goal,
-        revision_notes=revision_notes,
-        parent_proposal_id=parent_proposal_id,
-        proposed_vat_rate=float(projected["vat_rate"]),
-        proposed_property_tax_rate=float(projected["property_tax_rate"]),
-        proposed_subsidy=float(projected["subsidy_allocation"]),
-        projected_treasury=float(projected["treasury"]),
-        projected_living_cost=float(projected["student_living_cost"]),
-        projected_protest_risk=float(projected["protest_risk"]),
-        risk_level=str(projected["risk_level"]),
-        status="pending_approval",
-        approval_token=approval_token,
-        ai_summary=ai_summary,
-    )
-    db.add(proposal)
-    db.flush()
+    formatted_steps: List[Dict[str, Any]] = [
+        {
+            "step_number": idx,
+            "step_type": step["step_type"],
+            "tool_name": step["tool_name"],
+            "detail": step["detail"],
+        }
+        for idx, step in enumerate(raw_steps, start=1)
+    ]
 
-    formatted_steps: List[Dict[str, Any]] = []
-    for idx, step in enumerate(raw_steps, start=1):
-        log_row = AgentLog(
-            proposal_id=proposal.id,
-            step_number=idx,
-            step_type=step["step_type"],
-            tool_name=step["tool_name"],
-            detail_json=json.dumps(step["detail"], ensure_ascii=False),
+    if is_supabase_enabled():
+        proposal_id = create_proposal_in_supabase(
+            session_id=session_id,
+            turn=int(current_snap["current_turn"]),
+            user_goal=user_goal,
+            revision_notes=revision_notes,
+            parent_proposal_id=parent_proposal_id,
+            proposed_policy={
+                "vat_rate": float(projected["vat_rate"]),
+                "property_tax_rate": float(projected["property_tax_rate"]),
+                "subsidy_allocation": float(projected["subsidy_allocation"]),
+            },
+            projected_state=projected,
+            risk_level=str(projected["risk_level"]),
+            approval_token=approval_token,
+            ai_summary=ai_summary,
+            reasoning_steps=formatted_steps,
         )
-        db.add(log_row)
-        formatted_steps.append(
-            {
-                "step_number": idx,
-                "step_type": step["step_type"],
-                "tool_name": step["tool_name"],
-                "detail": step["detail"],
-            }
+    else:
+        proposal = PolicyProposal(
+            session_id=session_id,
+            user_goal=user_goal,
+            revision_notes=revision_notes,
+            parent_proposal_id=parent_proposal_id,
+            proposed_vat_rate=float(projected["vat_rate"]),
+            proposed_property_tax_rate=float(projected["property_tax_rate"]),
+            proposed_subsidy=float(projected["subsidy_allocation"]),
+            projected_treasury=float(projected["treasury"]),
+            projected_living_cost=float(projected["student_living_cost"]),
+            projected_protest_risk=float(projected["protest_risk"]),
+            risk_level=str(projected["risk_level"]),
+            status="pending_approval",
+            approval_token=approval_token,
+            ai_summary=ai_summary,
         )
+        db.add(proposal)
+        db.flush()
 
-    db.commit()
-    db.refresh(proposal)
+        for item in formatted_steps:
+            db.add(
+                AgentLog(
+                    proposal_id=proposal.id,
+                    step_number=item["step_number"],
+                    step_type=item["step_type"],
+                    tool_name=item["tool_name"],
+                    detail_json=json.dumps(item["detail"], ensure_ascii=False),
+                )
+            )
+
+        db.commit()
+        db.refresh(proposal)
+        proposal_id = proposal.id
 
     return {
-        "proposal_id": proposal.id,
+        "proposal_id": proposal_id,
         "approval_token": approval_token,
         "status": "pending_approval",
         "mode": mode,

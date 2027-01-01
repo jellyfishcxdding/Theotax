@@ -5,6 +5,7 @@ from typing import Any, Dict, List
 
 from sqlalchemy.orm import Session
 
+from core.supabase_store import fetch_session_bundle_from_supabase, is_supabase_enabled
 from engine.economy_engine import (
     calculate_next_state,
     clamp,
@@ -27,11 +28,52 @@ def _load_clusters_for_session(session: GameSession) -> List[Dict[str, Any]]:
 
 
 def get_current_city_state(db: Session, session_id: str) -> Dict[str, Any]:
-    """Query active session's latest CityState and 20x20 cluster summary from the database.
+    """Query active session's latest CityState and 20x20 cluster summary from Supabase (or SQLite fallback).
 
     Invoked by the AI Advisor / World Director tool-calling loop so the LLM never
     hallucinates current treasury, living costs, or map topology.
     """
+    if is_supabase_enabled():
+        bundle = fetch_session_bundle_from_supabase(session_id)
+        if bundle is None:
+            raise ValueError(f"Session '{session_id}' tidak ditemukan di Supabase.")
+        s_row = bundle["session"]
+        clusters = list(bundle["clusters"]) or create_initial_world()["clusters"]
+        city_dict = dict(s_row.get("city_state") or {})
+        zone_summary = summarize_zones(clusters)
+        non_road = [
+            {
+                "id": c["id"],
+                "name": c["name"],
+                "type": c["type"],
+                "level": c["level"],
+                "occupants": c["occupants"],
+                "capacity": c.get("capacity", 20),
+                "happiness": c["happiness"],
+                "has_road_access": c.get("has_road_access", True),
+                "status_badge": c.get("status_badge", "STABIL"),
+            }
+            for c in clusters
+            if c.get("type") != "ROAD"
+        ]
+        return {
+            "session_id": str(s_row["id"]),
+            "city_name": str(s_row.get("city_name", "Kota Kampus")),
+            "role": str(s_row.get("role", "government")),
+            "current_turn": int(s_row.get("current_turn", 1)),
+            "population": total_population(clusters),
+            "demand": compute_rcp_demand(city_dict, clusters),
+            "zone_counts": {
+                "residential_equiv": round(zone_summary["r_equiv"], 2),
+                "commercial_equiv": round(zone_summary["c_equiv"], 2),
+                "public_count": int(zone_summary["p_count"]),
+                "disconnected_clusters": sum(1 for c in non_road if not c["has_road_access"]),
+            },
+            "city_state": city_dict,
+            "active_clusters": non_road,
+            "_raw_clusters": clusters,
+        }
+
     session = db.query(GameSession).filter(GameSession.id == session_id).first()
     if session is None:
         raise ValueError(f"Session '{session_id}' tidak ditemukan.")
@@ -103,8 +145,11 @@ def run_tax_scenario(
     against the session's current treasury and active 20x20 map clusters.
     """
     snapshot = get_current_city_state(db, session_id)
-    session = db.query(GameSession).filter(GameSession.id == session_id).first()
-    clusters = _load_clusters_for_session(session) if session else None
+    if "_raw_clusters" in snapshot:
+        clusters = snapshot["_raw_clusters"]
+    else:
+        session = db.query(GameSession).filter(GameSession.id == session_id).first()
+        clusters = _load_clusters_for_session(session) if session else None
 
     projected = calculate_next_state(
         snapshot["city_state"],

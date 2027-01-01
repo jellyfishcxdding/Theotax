@@ -1,8 +1,9 @@
-# TheoTax — 8-Phase Development Guide & Replication Blueprint (For Antigravity & GitHub Copilot)
+# TheoTax — 3-Phase Development Guide & Replication Blueprint (For Antigravity & GitHub Copilot)
 
-> **Project:** TheoTax (Isometric City & Tax Policy Simulation — Dual-POV: Government vs. Students)\
+> **Project:** TheoTax (Isometric City & Tax Policy Simulation — Systemic Dual-POV: `PEMERINTAH` vs. `WARGA`)\
 > **Competition Theme:** *Agentic Era: Human-AI Collaboration in the Digital Economy*\
-> **Stack:** React (TypeScript) + Vite + Tailwind CSS + Phaser 3 (`frontend/`) | FastAPI + Python + SQLAlchemy (SQLite/PostgreSQL) + Google Gemini Tool Calling (`backend/`)
+> **Stack:** React (TypeScript) + Vite + Tailwind CSS + Phaser 3 (`frontend/`) | FastAPI + Python + Google Gemini 2.5 Flash Tool Calling (`backend/`) | **Supabase (PostgreSQL) via backend-only service role**\
+> **Access Model:** **Frictionless Guest Mode — no login, no auth gate.** Sessions persist in Supabase keyed by a `localStorage` `session_id` with `sessions.user_id = NULL`.
 
 ---
 
@@ -14,14 +15,20 @@ When generating or editing code in this repository, **Antigravity** and **GitHub
    * **Phaser (`frontend/src/game/`)** ONLY renders the 2D isometric city, buildings, animations, and visual feedback. **Never** build sliders, forms, or approval modals inside Phaser.
    * **React (`frontend/src/components/` & `pages/`)** handles the Landing Page (`/`), HUD, Dual-POV Switcher, tax controls, agent reasoning logs, and the Human-in-the-Loop (HITL) Approval Gate (`/play`).
    * **FastAPI (`backend/`)** handles all deterministic economic math, database persistence, LLM orchestration, tool calling, and approval-token verification.
-2. **4 Non-Negotiable Agentic AI Criteria:**
+2. **Frictionless Guest Mode (No Login / No Auth Gate):**
+   * There is **no login, signup, or auth gate anywhere**. The player goes straight from Landing (`/`) → `/play` → Role Selection / Month 1.
+   * Sessions persist in **Supabase** keyed by a `localStorage` `session_id`, with `sessions.user_id = NULL` for all guest play.
+   * **All Supabase access is backend-only** via `SUPABASE_SERVICE_ROLE_KEY`. **Zero Supabase keys or client SDK in `frontend/`** — the frontend only ever talks to FastAPI.
+3. **4 Non-Negotiable Agentic AI Criteria (Beyond a Chatbot Wrapper):**
    * **Beyond Text Generation:** Every agent turn must trigger real backend computation, database writes, and state transitions.
    * **Tool Calling:** The LLM must invoke real Python functions in `backend/agents/tools.py` (never hallucinate economic numbers).
    * **Reasoning & Task Decomposition:** The agent must break a high-level user goal into visible, sequential sub-tasks saved in the database and returned to the UI.
-   * **Hard Human-in-the-Loop (HITL):** Critical policy changes must be stored in the `policy_proposals` table with `status = "pending_approval"` and a generated `approval_token`. The backend must **reject** applying a policy (`403 Forbidden`) unless the valid `approval_token` is submitted.
-3. **Zero-Error Reliability Rule:**
+   * **Hard Human-in-the-Loop (HITL):** Critical policy changes must be stored with `status = "pending_approval"` and a generated `approval_token`. The backend must **reject** applying a policy (`403 Forbidden`) unless the valid `approval_token` is submitted.
+4. **Intent-Driven Input (Not a Chatbox):** Every free-text player input passes through an **Intent Classifier** (Section 7A) that routes it to one of three lanes — `EXECUTABLE_ACTION`, `GOAL_PLANNING`, or `SENTIMENT_MOOD` — so only real economic goals ever spend simulation tools.
+5. **Token-Efficient Multi-Agent Output:** The AI World Director must emit concise per-building `reasoning_log` entries for key buildings **in the same single batched JSON turn call** — never one LLM call per building.
+6. **Zero-Error Reliability Rule:**
    * Always validate inputs with Pydantic (`backend/schemas/`).
-   * Always include a **deterministic fallback** in `backend/agents/orchestrator.py` if the LLM API key is missing, rate-limited, or times out, so the app never crashes during demos.
+   * Always include a **deterministic fallback** in `backend/agents/orchestrator.py` if the LLM API key is missing, rate-limited, or times out, so the app never crashes during demos. The Phase 2 deterministic logic **is** this fallback.
    * **Write `backend/requirements.txt` explicitly** using the exact list in Section 6 (never run `pip freeze`).
 
 ---
@@ -30,30 +37,45 @@ When generating or editing code in this repository, **Antigravity** and **GitHub
 
 TheoTax is a **turn-based isometric city & fiscal policy simulation** (inspired by TheoTown + ALIF) where every tax decision creates an immediate, visible trade-off between **City Fiscal Health** and **Student Daily Survival**.
 
-### The 2-POV Feedback Loop
+### The 2-POV Feedback Loop (Seamless Dual-POV Switcher)
 
-1. **POV 1: Pemerintah (Balai Kota — Economic Policymaker)**
+A single **Dual-POV Switcher** (`WARGA` ⇄ `PEMERINTAH`) lets the player flip sides at any time — via a toggle in the top bar **or** by clicking the **Town Hall (Balai Kota)** on the map. The same city, two lived experiences.
+
+1. **POV 1: `PEMERINTAH` (Balai Kota — Economic Policymaker)**
    * **Role:** Manages city fiscal health (*Kas Kota*), sets macro goals, and collaborates with the **Dewan Penasihat AI**.
    * **Controls:** Gives high-level policy instructions (e.g., *"Tambal defisit kas 10% tanpa memicu demo"*), inspects the AI's multi-step reasoning & tool outputs, and clicks **Approve** or **Reject** at the HITL Gate.
+   * **Inbox:** Receives a `petitions_inbox` — structured policy briefs sent by `WARGA` via the `PETISI` workflow.
    * **Metrics Focused On:** `treasury` (Kas Kota), `vat_rate` (PPN), `property_tax_rate` (Pajak Kos/Properti), `subsidy_allocation`, and `protest_risk`.
-2. **POV 2: Mahasiswa (Kawasan Kos & Kampus — The Affected Citizen)**
-   * **Role:** Experiences the direct microeconomic impact of the government's approved policy on daily campus life.
+2. **POV 2: `WARGA` / Mahasiswa (Kawasan Kos & Kampus — The Affected Citizen)**
+   * **Role:** Experiences the direct microeconomic impact of the government's approved policy on daily campus life, and acts back on the city through civic workflows.
    * **What the Player Sees (POV Switcher in `/play`):**
      * **Dompet Bulanan Mahasiswa:** Breakdown of monthly student allowance (baseline Rp 3.000.000/bulan) vs. actual expenses (*Uang Kos*, *Makan Warteg/Kafe*, *Sisa Uang Saku*).
      * **Reaksi & Suara Warga (ALIF-style Dialog Feed):** Dynamic student reactions based on current `student_living_cost` and `student_happiness`.
-     * **Visual City Focus:** Switching to POV Mahasiswa highlights the **Kampus**, **Kawasan Kosan**, and **Warung/UMKM** zones on the Phaser isometric map.
+     * **Visual City Focus:** Switching to POV `WARGA` highlights the **Kampus**, **Kawasan Kosan**, and **Warung/UMKM** zones on the Phaser isometric map.
+   * **Actionable Civic Workflows (real effects, not flavor text):**
+     * **`KOMUNITAS`** — negotiates shared **bulk grocery savings** with peer agents, lowering monthly food cost for the cluster.
+     * **`PETISI`** — sends a **structured policy brief** into Government mode's `petitions_inbox`.
+     * **`DEMO`** — **lowers business traffic**, spawns **mini-crowds near Town Hall** on the Phaser map, and **drops approval** for the government.
+   * **Modern Financial Traps & Choices (2026 digital economy):**
+     * **`Paylater / Pinjol` debt trap** — unlocks when `Sisa/bln < 0`; covers the gap now but compounds debt and can trigger a debt spiral.
+     * **`AI Upskilling`** — a time-allocation option alongside `KULIAH` and `PART-TIME` that trades short-term income for future earning power.
+     * **Unexpected micro-shocks** — small random events (broken laptop, sudden price jump) that test the budget.
 
 ### Core Turn-by-Turn Gameplay Loop (Bulan 1 to Bulan 6)
 
-1. **Observe Current State:** Player views the isometric city and checks both POV Pemerintah (Kas Kota, Pajak) and POV Mahasiswa (Uang Kos, Harga Makan, Risiko Demo).
-2. **Issue Policy Goal (Gov POV):** Player types a high-level goal or clicks a **Judge Mode Preset Scenario**.
-3. **Agentic Execution:** Backend AI decomposes the goal, calls `get_current_city_state`, `run_tax_scenario`, and `evaluate_protest_risk`, logs every step to `agent_logs`, and saves a `pending_approval` proposal.
-4. **Human-in-the-Loop Gate:** React displays the **Before vs. After** impact for both POVs + the AI's reasoning trace.
-   * **Approve & Terapkan:** Sends `approval_token` → updates DB → advances to next turn (`current_turn + 1`) → Phaser animates the city reaction (growth or protest).
+1. **Observe Current State:** Player views the isometric city and checks both POV `PEMERINTAH` (Kas Kota, Pajak) and POV `WARGA` (Uang Kos, Harga Makan, Risiko Demo).
+2. **Free-Text Input → Intent Classifier:** Player types anything, or clicks a **Judge Mode Preset Scenario** (incl. `Skenario Stres 2027`). The **Intent Classifier** routes the text:
+   * `EXECUTABLE_ACTION` → runs economic tools directly.
+   * `GOAL_PLANNING` → triggers the **HITL Financial Co-Pilot**.
+   * `SENTIMENT_MOOD` → shifts morale or spawns neighbor dialogue, **without** spending economic tools.
+3. **Agentic Execution (HITL Financial Co-Pilot):** For `GOAL_PLANNING`, the co-pilot **decomposes the multi-month goal**, runs Python simulation math tools (`get_current_city_state`, `run_tax_scenario`, `evaluate_protest_risk`), logs every step, and saves a `pending_approval` proposal card.
+4. **Human-in-the-Loop Gate (`Approve / Tweak / Reject`):** React displays the **Before vs. After** impact for both POVs + the AI's reasoning trace, gated by `approval_token` (backend returns `403 Forbidden` if missing/invalid).
+   * **Approve & Terapkan:** Sends `approval_token` → updates DB → advances to next turn (`current_turn + 1`) → the AI World Director emits batched per-building `reasoning_log` entries → Phaser animates the city reaction (growth or protest).
+   * **Tweak:** Player adds a constraint; the co-pilot re-plans.
    * **Tolak:** Marks proposal rejected → city stays unchanged → player can issue a new goal.
-5. **Win / Lose / End-of-Term Evaluation (After Turn 6 or Early Crisis):**
-   * **Game Over (Early Crisis):** Triggered if `treasury <= 0` (*Kota Bangkrut*) OR `protest_risk >= 85` (*Demo Besar-Besaran*).
-   * **Term Complete (Turn 6 Reached):** Displays final **Skor Keseimbangan Kota (0–100)** and earned **Badges** (e.g., *Kas Surplus*, *Sahabat Mahasiswa*, *Anti-Inflasi*).
+5. **Win / Lose / End-of-Term Evaluation (After Turn 12 or Early Crisis):**
+   * **Game Over (Early Crisis):** Triggered if `treasury <= 0` (*Kota Bangkrut*) OR `protest_risk >= 85` (*Demo Besar-Besaran*) OR (Warga) `savings < 0` locked in a debt spiral.
+   * **Term Complete (Turn 12 Reached) — Month 12 Reflection & Policy Audit:** Displays a summarized audit covering **net savings over the year**, **debt spiral moments** (when `Paylater/Pinjol` compounded), **AI co-pilot override impact** (turns where the player tweaked/rejected the AI's plan), and the **biggest single policy hit**, alongside the final **Skor Keseimbangan Kota (0–100)** and earned **Badges** (e.g., *Kas Surplus*, *Sahabat Mahasiswa*, *Anti-Inflasi*, *Bebas Pinjol*).
 
 ---
 
@@ -141,14 +163,22 @@ def calculate_next_state(current: dict, vat_rate: float, property_tax_rate: floa
 
 ### D. Exact REST API Contract
 
+All endpoints are **guest-mode** — the frontend sends the `localStorage` `session_id`; there is no auth header. The backend is the only party holding the Supabase `SUPABASE_SERVICE_ROLE_KEY`.
+
 | Method & Endpoint | Request Body | Response Highlights |
 | :--- | :--- | :--- |
 | `GET /health` | — | `{"status": "ok"}` |
-| `POST /api/session/start` | `{}` | `{ session_id, current_turn, balance_score, badges, city_state }` |
+| `POST /api/session/start` | `{ session_id? }` | Creates/loads a Supabase `sessions` row with `user_id = NULL`; returns `{ session_id, current_turn, balance_score, badges, city_state }` |
 | `GET /api/session/{session_id}` | — | `{ session_id, current_turn, balance_score, badges, city_state, history[] }` |
-| `POST /api/agent/propose` | `{ session_id, user_goal }` | `{ proposal_id, approval_token, status: "pending_approval", mode: "gemini"\|"fallback", proposed_state, risk_level, ai_summary, reasoning_steps[] }` |
-| `POST /api/policy/approve` | `{ proposal_id, approval_token }` | `{ status: "approved", current_turn, balance_score, badges, city_state }` (returns `403` if token invalid) |
-| `POST /api/policy/reject` | `{ proposal_id }` | `{ status: "rejected" }` |
+| `POST /api/agent/classify` | `{ session_id, text }` | `{ intent: "EXECUTABLE_ACTION"\|"GOAL_PLANNING"\|"SENTIMENT_MOOD", confidence, routed_to }` |
+| `POST /api/agent/propose` | `{ session_id, user_goal }` | HITL Financial Co-Pilot output: `{ proposal_id, approval_token, status: "pending_approval", mode: "gemini"\|"fallback", proposed_state, risk_level, ai_summary, reasoning_steps[] }` |
+| `POST /api/policy/approve` | `{ session_id, proposal_id, approval_token }` | `{ status: "approved", current_turn, balance_score, badges, city_state, cluster_reasoning_logs[] }` (returns `403` if token invalid) |
+| `POST /api/policy/tweak` | `{ session_id, proposal_id, constraint }` | Re-plans; returns a fresh `pending_approval` proposal + new `approval_token` |
+| `POST /api/policy/reject` | `{ session_id, proposal_id }` | `{ status: "rejected" }` |
+| `POST /api/civic/action` | `{ session_id, action: "KOMUNITAS"\|"PETISI"\|"DEMO", payload }` | Applies the civic effect (bulk savings / brief to `petitions_inbox` / traffic+approval drop) and returns updated `city_state` |
+| `GET /api/gov/petitions/{session_id}` | — | `{ petitions_inbox[] }` (structured briefs from `PETISI`) |
+| `GET /api/cluster/{session_id}/{cluster_id}/reasoning` | — | `{ reasoning_log[] }` for the clicked building (Warung / Kos / Campus) |
+| `GET /api/session/{session_id}/audit` | — | **Month 12 Reflection & Policy Audit:** `{ net_savings, debt_spiral_moments[], copilot_override_impact, biggest_policy_hit }` |
 
 ---
 

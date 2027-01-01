@@ -1,20 +1,15 @@
-import {
-  INITIAL_CITY_STATE,
-  INITIAL_CIVILIAN_STATE,
-  MAX_TURNS,
-  createInitialClusters,
-  type BuildTool,
-  type CityState,
-  type CivicAction,
-  type CivilianState,
-  type ClusterUnit,
-  type GameStatus,
-  type MealPlan,
-  type PolicyProposalPayload,
-  type RoleMode,
-  type WorkMode,
+import type {
+  BuildTool,
+  CityState,
+  CivicAction,
+  CivilianState,
+  ClusterUnit,
+  GameStatus,
+  MealPlan,
+  PolicyProposalPayload,
+  RoleMode,
+  WorkMode,
 } from '../game/types';
-import { supabase } from '../lib/supabase';
 
 export const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
@@ -124,7 +119,7 @@ export interface CivilianRespondApiResponse {
 async function fetchWithTimeout(
   url: string,
   options: RequestInit = {},
-  timeoutMs = 3500,
+  timeoutMs = 5000,
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
@@ -132,108 +127,6 @@ async function fetchWithTimeout(
     return await fetch(url, { ...options, signal: controller.signal });
   } finally {
     window.clearTimeout(timer);
-  }
-}
-
-// Mirror guest session (user_id = null) to Supabase when configured.
-export async function syncSessionToSupabase(params: {
-  sessionId: string;
-  guestSessionId: string;
-  cityName: string;
-  role: RoleMode;
-  status: GameStatus;
-  hitlPhase: string;
-  currentTurn: number;
-  balanceScore: number;
-  badges: string[];
-  cityState: CityState;
-  clusters: ClusterUnit[];
-  civilianState: CivilianState;
-}): Promise<void> {
-  if (!supabase) return;
-  try {
-    await supabase.from('game_sessions').upsert(
-      {
-        id: params.sessionId,
-        user_id: null,
-        guest_session_id: params.guestSessionId,
-        city_name: params.cityName,
-        role: params.role,
-        game_mode: 'campaign',
-        status: params.status,
-        hitl_phase: params.hitlPhase,
-        current_turn: params.currentTurn,
-        balance_score: params.balanceScore,
-        badges_json: JSON.stringify(params.badges),
-        world_json: JSON.stringify({
-          grid_size: 20,
-          clusters: params.clusters,
-          city_state: params.cityState,
-        }),
-        civilian_json: JSON.stringify(params.civilianState),
-      },
-      { onConflict: 'id' },
-    );
-  } catch {
-    // Ignore when remote table schema is not provisioned yet.
-  }
-}
-
-export async function loadSessionFromSupabase(
-  sessionId: string,
-): Promise<SessionApiResponse | null> {
-  if (!supabase) return null;
-  try {
-    const { data, error } = await supabase
-      .from('game_sessions')
-      .select('*')
-      .eq('id', sessionId)
-      .is('user_id', null)
-      .maybeSingle();
-
-    if (error || !data) return null;
-
-    const worldParsed = JSON.parse(String(data.world_json || '{}')) as {
-      grid_size?: number;
-      clusters?: ClusterUnit[];
-      city_state?: CityState;
-    };
-    const civParsed = JSON.parse(String(data.civilian_json || '{}')) as Partial<CivilianState>;
-    const badgesParsed = JSON.parse(String(data.badges_json || '[]')) as string[];
-    const clusters = worldParsed.clusters?.length
-      ? worldParsed.clusters
-      : createInitialClusters();
-    const population = clusters.reduce((sum, c) => sum + c.occupants, 0);
-
-    return {
-      session_id: String(data.id),
-      user_id: null,
-      guest_session_id: data.guest_session_id ? String(data.guest_session_id) : null,
-      is_guest: true,
-      city_name: String(data.city_name || 'Kota Kampus'),
-      role: (data.role === 'civilian' ? 'civilian' : 'government') as RoleMode,
-      status: (data.status || 'active') as GameStatus,
-      hitl_phase: String(data.hitl_phase || 'ready'),
-      current_turn: Number(data.current_turn || 1),
-      max_turns: MAX_TURNS,
-      balance_score: Number(data.balance_score || 75),
-      badges: Array.isArray(badgesParsed) ? badgesParsed : [],
-      city_state: worldParsed.city_state ?? {
-        ...INITIAL_CITY_STATE,
-        turn: Number(data.current_turn || 1),
-      },
-      civilian_state: {
-        ...INITIAL_CIVILIAN_STATE,
-        ...civParsed,
-      },
-      world: {
-        grid_size: Number(worldParsed.grid_size || 20),
-        clusters,
-        population,
-      },
-    };
-  } catch {
-    return null;
   }
 }
 

@@ -8,6 +8,12 @@ from sqlalchemy.orm import Session
 
 from agents.world_director import generate_monthly_gov_announcement
 from core.database import get_db
+from core.supabase_store import (
+    create_session_in_supabase,
+    fetch_session_bundle_from_supabase,
+    is_supabase_enabled,
+    sync_clusters_and_session_in_supabase,
+)
 from engine.constants import (
     CAMPAIGN_MAX_TURNS,
     INITIAL_CITY_STATE,
@@ -108,6 +114,47 @@ def _build_world_schema(world_dict: Dict[str, Any], city_dict: Dict[str, Any]) -
     )
 
 
+def _build_supabase_session_response(
+    bundle: Dict[str, Any],
+    *,
+    include_history: bool = False,
+) -> SessionStateResponse:
+    s = bundle["session"]
+    clusters = bundle["clusters"] or create_initial_world()["clusters"]
+    city_dict = dict(s.get("city_state") or INITIAL_CITY_STATE)
+    civ_dict = dict(INITIAL_CIVILIAN_STATE)
+    civ_dict.update(s.get("student_wallet") or {})
+    badges = list(s.get("badges") or [])
+    game_mode = GameMode(s.get("game_mode") or GameMode.CAMPAIGN.value)
+    max_turns = CAMPAIGN_MAX_TURNS if game_mode == GameMode.CAMPAIGN else None
+    role_val = RoleMode(s.get("role") or RoleMode.GOVERNMENT.value)
+
+    return SessionStateResponse(
+        session_id=str(s["id"]),
+        user_id=s.get("user_id"),
+        guest_session_id=s.get("guest_session_id"),
+        is_guest=not bool(s.get("user_id")),
+        city_name=str(s.get("city_name") or "Kota Kampus"),
+        role=role_val,
+        game_mode=game_mode,
+        status=GameStatus(s.get("status") or GameStatus.ACTIVE.value),
+        hitl_phase=str(
+            s.get("hitl_phase")
+            or ("pending_decision" if role_val == RoleMode.CIVILIAN else "ready")
+        ),
+        current_turn=int(s.get("current_turn") or 1),
+        max_turns=max_turns,
+        balance_score=float(s.get("balance_score") or 75.0),
+        badges=badges,
+        city_state=CityStateSchema(**city_dict),
+        civilian_state=CivilianStateSchema(**civ_dict),
+        world=_build_world_schema({"grid_size": 20, "clusters": clusters}, city_dict),
+        history=[CityStateSchema(**h) for h in bundle.get("history_states", [])]
+        if include_history
+        else [],
+    )
+
+
 def build_session_response(
     db: Session,
     session: GameSession,
@@ -188,6 +235,22 @@ def start_session(
     clean_user_id = (req.user_id or "").strip() or None
     clean_guest_id = (req.guest_session_id or "").strip() or None
 
+    if is_supabase_enabled():
+        bundle = create_session_in_supabase(
+            user_id=clean_user_id,
+            guest_session_id=clean_guest_id,
+            city_name=req.city_name,
+            role=req.role.value,
+            game_mode=req.game_mode.value,
+            status=GameStatus.ACTIVE.value,
+            hitl_phase=hitl_phase,
+            balance_score=initial_score,
+            city_state=dict(INITIAL_CITY_STATE),
+            student_wallet=initial_civ,
+            clusters=initial_world["clusters"],
+        )
+        return _build_supabase_session_response(bundle, include_history=True)
+
     session = GameSession(
         user_id=clean_user_id,
         guest_session_id=clean_guest_id,
@@ -232,6 +295,12 @@ def get_session(
     db: Session = Depends(get_db),
 ) -> SessionStateResponse:
     """Restore an active or completed session with its 20x20 world, civilian wallet, and turn history."""
+    if is_supabase_enabled():
+        bundle = fetch_session_bundle_from_supabase(session_id, include_history=True)
+        if bundle is None:
+            raise HTTPException(status_code=404, detail=f"Session '{session_id}' tidak ditemukan.")
+        return _build_supabase_session_response(bundle, include_history=True)
+
     session = _load_session_or_404(db, session_id)
     return build_session_response(db, session, include_history=True)
 
@@ -244,6 +313,51 @@ def build_on_grid(
 ) -> BuildActionResponse:
     """Execute a Government POV TheoTown build/zoning/bulldoze tool on the 20x20 map
     and persist the updated treasury and world clusters."""
+    if is_supabase_enabled():
+        bundle = fetch_session_bundle_from_supabase(session_id)
+        if bundle is None:
+            raise HTTPException(status_code=404, detail=f"Session '{session_id}' tidak ditemukan.")
+        s_row = bundle["session"]
+        if s_row.get("status") != GameStatus.ACTIVE.value:
+            raise HTTPException(status_code=400, detail="Sesi permainan sudah berakhir.")
+        if s_row.get("role") != RoleMode.GOVERNMENT.value:
+            raise HTTPException(status_code=403, detail="Pembangunan zona hanya tersedia di POV Pemerintah.")
+
+        city_dict = dict(s_row.get("city_state") or INITIAL_CITY_STATE)
+        prev_clusters = bundle["clusters"] or create_initial_world()["clusters"]
+        world_dict = {"grid_size": 20, "clusters": prev_clusters}
+        prev_ids = {str(c["id"]) for c in prev_clusters}
+
+        try:
+            next_world, next_city, affected = apply_build_action(
+                world_dict,
+                city_dict,
+                tool=payload.tool,
+                col=payload.col,
+                row=payload.row,
+                custom_name=payload.custom_name,
+            )
+        except BuildError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        next_ids = {str(c["id"]) for c in next_world["clusters"]}
+        removed = next(iter(prev_ids - next_ids), None)
+        new_score = compute_balance_score(next_city["treasury"], next_city["student_happiness"])
+
+        sync_clusters_and_session_in_supabase(
+            session_id,
+            session_patch={"city_state": next_city, "balance_score": new_score},
+            clusters=next_world["clusters"],
+            deleted_cluster_id=removed,
+        )
+        return BuildActionResponse(
+            session_id=session_id,
+            treasury=next_city["treasury"],
+            affected_cluster=ClusterUnitSchema(**affected) if affected else None,
+            city_state=CityStateSchema(**next_city),
+            world=_build_world_schema(next_world, next_city),
+        )
+
     session = _load_session_or_404(db, session_id)
     if session.status != GameStatus.ACTIVE.value:
         raise HTTPException(status_code=400, detail="Sesi permainan sudah berakhir.")
@@ -288,6 +402,39 @@ def relocate_home(
     db: Session = Depends(get_db),
 ) -> SessionStateResponse:
     """Move the Civilian POV player to another Kosan cluster (Rp250.000 moving fee)."""
+    if is_supabase_enabled():
+        bundle = fetch_session_bundle_from_supabase(session_id, include_history=True)
+        if bundle is None:
+            raise HTTPException(status_code=404, detail=f"Session '{session_id}' tidak ditemukan.")
+        s_row = bundle["session"]
+        if s_row.get("status") != GameStatus.ACTIVE.value:
+            raise HTTPException(status_code=400, detail="Sesi permainan sudah berakhir.")
+        if s_row.get("role") != RoleMode.CIVILIAN.value:
+            raise HTTPException(status_code=403, detail="Pindah kos hanya tersedia di POV Mahasiswa.")
+
+        world_dict = {"grid_size": 20, "clusters": bundle["clusters"] or create_initial_world()["clusters"]}
+        civ_dict = dict(INITIAL_CIVILIAN_STATE)
+        civ_dict.update(s_row.get("student_wallet") or {})
+
+        try:
+            next_world, next_civ = relocate_civilian_home(
+                world_dict,
+                civ_dict,
+                target_cluster_id=payload.target_cluster_id,
+                move_fee=MOVE_KOS_FEE,
+            )
+        except BuildError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+        sync_clusters_and_session_in_supabase(
+            session_id,
+            session_patch={"student_wallet": next_civ},
+            clusters=next_world["clusters"],
+        )
+        bundle["session"]["student_wallet"] = next_civ
+        bundle["clusters"] = next_world["clusters"]
+        return _build_supabase_session_response(bundle, include_history=True)
+
     session = _load_session_or_404(db, session_id)
     if session.status != GameStatus.ACTIVE.value:
         raise HTTPException(status_code=400, detail="Sesi permainan sudah berakhir.")
@@ -322,6 +469,28 @@ def update_civilian_lifestyle(
 ) -> SessionStateResponse:
     """Update Civilian POV monthly meal plan (`HEMAT`/`NORMAL`/`NYAMAN`) or work mode (`KULIAH`/`PART_TIME`)
     prior to submitting the monthly HITL response."""
+    if is_supabase_enabled():
+        bundle = fetch_session_bundle_from_supabase(session_id, include_history=True)
+        if bundle is None:
+            raise HTTPException(status_code=404, detail=f"Session '{session_id}' tidak ditemukan.")
+        s_row = bundle["session"]
+        if s_row.get("status") != GameStatus.ACTIVE.value:
+            raise HTTPException(status_code=400, detail="Sesi permainan sudah berakhir.")
+
+        civ_dict = dict(INITIAL_CIVILIAN_STATE)
+        civ_dict.update(s_row.get("student_wallet") or {})
+        if payload.meal_plan is not None:
+            civ_dict["meal_plan"] = payload.meal_plan.value
+        if payload.work_mode is not None:
+            civ_dict["work_mode"] = payload.work_mode.value
+
+        sync_clusters_and_session_in_supabase(
+            session_id,
+            session_patch={"student_wallet": civ_dict},
+        )
+        bundle["session"]["student_wallet"] = civ_dict
+        return _build_supabase_session_response(bundle, include_history=True)
+
     session = _load_session_or_404(db, session_id)
     if session.status != GameStatus.ACTIVE.value:
         raise HTTPException(status_code=400, detail="Sesi permainan sudah berakhir.")

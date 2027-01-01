@@ -53,14 +53,12 @@ import {
   buildOnGrid,
   getOrCreateGuestSessionId,
   getSession,
-  loadSessionFromSupabase,
   proposeAgentPolicy,
   rejectPolicy,
   relocateHome,
   respondCivilian,
   revisePolicy,
   startSession,
-  syncSessionToSupabase,
   updateCivilianLifestyle,
   type SessionApiResponse,
   type SimulationOutcomeApi,
@@ -304,10 +302,10 @@ export default function SimulationPage() {
     [],
   );
 
-  // Resume saved guest session from FastAPI or Supabase on refresh; fall back to RoleStartModal when missing.
+  // Resume saved guest session from FastAPI (-> Supabase) on refresh; fall back to RoleStartModal when missing.
   useEffect(() => {
     const savedId = readStoredActiveSessionId();
-    if (!savedId) {
+    if (!savedId || savedId.startsWith('local_')) {
       setRestoringSession(false);
       return;
     }
@@ -321,15 +319,8 @@ export default function SimulationPage() {
           hydrateFromSession(res, true);
           setRestoringSession(false);
         }
-        return;
       } catch {
-        const supaRes = await loadSessionFromSupabase(savedId);
         if (cancelled) return;
-        if (supaRes) {
-          hydrateFromSession(supaRes, false);
-          setRestoringSession(false);
-          return;
-        }
         try {
           window.localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
         } catch {
@@ -375,22 +366,6 @@ export default function SimulationPage() {
           // Storage disabled in private browsing.
         }
         hydrateFromSession(res, true);
-
-        void syncSessionToSupabase({
-          sessionId: res.session_id,
-          guestSessionId,
-          cityName: res.city_name,
-          role: chosenRole,
-          status: 'active',
-          hitlPhase: res.hitl_phase ?? 'ready',
-          currentTurn: res.current_turn,
-          balanceScore: res.balance_score,
-          badges: res.badges,
-          cityState: res.city_state,
-          clusters: res.world.clusters,
-          civilianState: res.civilian_state,
-        });
-
         showToast('Sesi dimulai & tersimpan di backend.', 'safe');
       } catch {
         const localSid = `local_${Date.now()}`;
@@ -413,27 +388,6 @@ export default function SimulationPage() {
         setDraftVat(INITIAL_CITY_STATE.vat_rate);
         setDraftPropTax(INITIAL_CITY_STATE.property_tax_rate);
         setDraftSubsidy(INITIAL_CITY_STATE.subsidy_allocation);
-
-        try {
-          window.localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, localSid);
-        } catch {
-          // Storage disabled in private browsing.
-        }
-        void syncSessionToSupabase({
-          sessionId: localSid,
-          guestSessionId,
-          cityName: 'Kota Kampus',
-          role: chosenRole,
-          status: 'active',
-          hitlPhase: chosenRole === 'civilian' ? 'pending_decision' : 'ready',
-          currentTurn: 1,
-          balanceScore: initScore,
-          badges: [],
-          cityState: INITIAL_CITY_STATE,
-          clusters: freshClusters,
-          civilianState: INITIAL_CIVILIAN_STATE,
-        });
-
         showToast('Backend offline: mode simulasi lokal aktif.', 'neutral');
       } finally {
         setStarting(false);
@@ -695,21 +649,6 @@ export default function SimulationPage() {
           res.mode,
         );
         setPendingOutcome(monthly);
-
-        void syncSessionToSupabase({
-          sessionId,
-          guestSessionId,
-          cityName: 'Kota Kampus',
-          role: 'government',
-          status: res.game_status,
-          hitlPhase: res.hitl_phase,
-          currentTurn: res.current_turn,
-          balanceScore: res.balance_score,
-          badges: res.badges,
-          cityState: res.city_state,
-          clusters: res.world.clusters,
-          civilianState: res.civilian_state,
-        });
         return;
       }
 
@@ -735,23 +674,6 @@ export default function SimulationPage() {
       setDraftSubsidy(localRes.cityState.subsidy_allocation);
       setPendingProposal(null);
       setPendingOutcome({ ...localRes.outcome, mode: 'fallback' });
-
-      if (sessionId) {
-        void syncSessionToSupabase({
-          sessionId,
-          guestSessionId,
-          cityName: 'Kota Kampus',
-          role: 'government',
-          status: localRes.status,
-          hitlPhase: 'ready',
-          currentTurn: localRes.cityState.turn,
-          balanceScore: localRes.balanceScore,
-          badges: localRes.badges,
-          cityState: localRes.cityState,
-          clusters: localRes.clusters,
-          civilianState: localRes.civilianState,
-        });
-      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Persetujuan HITL gagal.',
@@ -768,7 +690,6 @@ export default function SimulationPage() {
     clusters,
     isOnline,
     sessionId,
-    guestSessionId,
     showToast,
   ]);
 
@@ -888,21 +809,6 @@ export default function SimulationPage() {
           res.mode,
         );
         setPendingOutcome(monthly);
-
-        void syncSessionToSupabase({
-          sessionId,
-          guestSessionId,
-          cityName: 'Kota Kampus',
-          role: 'civilian',
-          status: res.game_status,
-          hitlPhase: res.hitl_phase,
-          currentTurn: res.current_turn,
-          balanceScore: res.balance_score,
-          badges: res.badges,
-          cityState: res.city_state,
-          clusters: res.world.clusters,
-          civilianState: res.civilian_state,
-        });
         return;
       }
 
@@ -926,23 +832,6 @@ export default function SimulationPage() {
       setBadges(localRes.badges);
       setCustomActionText('');
       setPendingOutcome({ ...localRes.outcome, mode: 'fallback' });
-
-      if (sessionId) {
-        void syncSessionToSupabase({
-          sessionId,
-          guestSessionId,
-          cityName: 'Kota Kampus',
-          role: 'civilian',
-          status: localRes.status,
-          hitlPhase: 'pending_decision',
-          currentTurn: localRes.cityState.turn,
-          balanceScore: localRes.balanceScore,
-          badges: localRes.badges,
-          cityState: localRes.cityState,
-          clusters: localRes.clusters,
-          civilianState: localRes.civilianState,
-        });
-      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Gagal memproses keputusan warga.',
@@ -961,7 +850,6 @@ export default function SimulationPage() {
     clusters,
     isOnline,
     sessionId,
-    guestSessionId,
     showToast,
   ]);
 
